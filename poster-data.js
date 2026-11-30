@@ -1,47 +1,76 @@
-export const CITY = 'Ahmedabad';
+export function resolvePosterCity(value) {
+  if (value == null || value === 'Ahmedabad') return 'Ahmedabad';
+  if (value === 'Rajkot') return 'Rajkot';
+  throw new Error('Unknown poster city. Open a city poster from Rate Check.');
+}
+export const PACKINGS = Object.freeze([
+  '15 KG N TIN', '15 KG S TIN', '15 LTR N TIN', '15 LTR S TIN',
+  '5 LTR JAR', '2 LTR JAR', '1 LTR BOTTLE', '1 LTR POUCH', '500 ML BOTTLE', '500 ML POUCH'
+]);
 
 export function packingKey(value) {
-  return String(value ?? '').toUpperCase().replace(/(\d)([A-Z])/g,'$1 $2')
-    .replace(/NEW/g,'N').replace(/OLD/g,'S').replace(/LITRES?|LITERS?|LTRS?\b/g,'LTR')
-    .replace(/\bL\b/g,'LTR').replace(/KGS?\b/g,'KG').replace(/POUCHES/g,'POUCH')
-    .replace(/[.\-_]/g,' ').replace(/\s+/g,' ').trim();
+  return String(value ?? '').trim().toUpperCase()
+    .replace(/[._–—-]+/g, ' ').replace(/(\d)([A-Z])/g, '$1 $2')
+    .replace(/\b(?:LITRES?|LITERS?|LTRS?|L)\b/g, 'LTR').replace(/\bKGS?\b/g, 'KG')
+    .replace(/\bNEW\b/g, 'N').replace(/\bOLD\b/g, 'S')
+    .replace(/\b(?:BOTTLES?|BOTTELS?|BOTELS?)\b/g, 'BOTTLE')
+    .replace(/\bPOUCHES\b/g, 'POUCH').replace(/\s+/g, ' ').trim();
 }
-function family(p) {
-  const name=p.name.toUpperCase();
+
+function family(product) {
+  const name = product.name.toUpperCase();
   if (/PALM/.test(name)) return 0;
-  if (/VIS[HV]*ITA/.test(name)) return /PLUS/.test(name)?3:1;
+  if (/VIS[HV]*ITA/.test(name)) return /PLUS/.test(name) ? 3 : 1;
   if (/SOYA|SOYBEAN/.test(name)) return 2;
   if (/GROUNDNUT/.test(name)) return 4;
   if (/COTTON/.test(name)) return 5;
   return 6;
 }
-export function formatRate(value, packing) {
-  if(value === null || value === undefined) return '—';
-  const number=Number(value);
-  if(!Number.isFinite(number) || String(value).trim()==='') throw new Error('Invalid saved rate');
-  return number.toFixed(/TIN$/.test(packing) && Number.isInteger(number)?0:2);
+
+export function posterProducts(products, city = 'Ahmedabad') {
+  return products.filter(p => p.city === city && p.active !== false)
+    .sort((a, b) => family(a) - family(b) || (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name));
 }
-// Rebuild from the latest Ahmedabad snapshot; no fixed products or packing columns.
-export function buildPoster(products,rates) {
-  const selected=products.filter(p=>p.city===CITY && p.active!==false)
-    .sort((a,b)=>family(a)-family(b) || (a.sort_order??0)-(b.sort_order??0) || a.name.localeCompare(b.name));
-  const ids=new Set(selected.map(p=>p.id)), by=new Map(), packings=new Map();
-  const saved=rates.filter(r=>r.city===CITY && ids.has(r.product_id));
-  for(const r of saved) {
-    // Keep names exactly as saved: jar/bucket and N/S Tin are separate packings.
-    const key=String(r.packing??'').trim();
-    if(!key)throw new Error('Saved packing name is missing.');
-    const order=Number.isFinite(Number(r.sort_order))?Number(r.sort_order):Number.MAX_SAFE_INTEGER;
-    packings.set(key,Math.min(packings.get(key)??Infinity,order));
-    formatRate(r.rate,packingKey(key));
-    if(r.rate===null || r.rate===undefined)throw new Error('Saved rate is missing for '+key);
-    const row=by.get(r.product_id)||new Map();
-    if(row.has(key) && Number(row.get(key))!==Number(r.rate))throw new Error('Conflicting saved rates: '+key+'. Please check Rate Admin.');
-    row.set(key,r.rate);by.set(r.product_id,row);
+
+export function formatRate(value, packing) {
+  if (value == null || String(value).trim() === '' || Number(value) === 0) return '—';
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) throw new Error('Invalid saved rate for ' + packing);
+  return number.toFixed(packing.endsWith('TIN') && Number.isInteger(number) ? 0 : 2);
+}
+
+// Join only by product ID, city and the exact pack. Never derive an S Tin or a second size from another rate.
+export function buildPoster(products, rates, selection, city = 'Ahmedabad') {
+  const chosen = posterProducts(products, city).filter(p => selection.has(p.id));
+  const byProduct = new Map(chosen.map(p => [p.id, new Map()]));
+  const notes = new Map();
+  let latest = '';
+  for (const rate of rates) {
+    const row = byProduct.get(rate.product_id);
+    if (rate.city !== city || !row) continue;
+    // Rate Check reads the first saved narration for each product in packing order.
+    if (city === 'Rajkot' && !notes.has(rate.product_id)) {
+      notes.set(rate.product_id, String(rate.narration ?? '').trim() || 'Rates are subject to change. Confirm latest rate before order.');
+    }
+    const pack = packingKey(rate.packing);
+    if (!PACKINGS.includes(pack)) continue;
+    const value = formatRate(rate.rate, pack);
+    if (row.has(pack) && row.get(pack) !== value) {
+      throw new Error('Conflicting saved rates for ' + chosen.find(p => p.id === rate.product_id).name + ' / ' + pack);
+    }
+    row.set(pack, value);
+    if (value !== '—' && rate.updated_at > latest) latest = rate.updated_at;
   }
-  const columns=[...packings.keys()].sort((a,b)=>packings.get(a)-packings.get(b));
-  const rows=selected.map(p=>({
-    id:p.id,name:p.name,values:columns.map(c=>formatRate(by.get(p.id)?.get(c),packingKey(c)))
-  }));
-  return {columns,rows,latest:saved.map(r=>r.updated_at).filter(Boolean).sort().at(-1)};
+  const rows = chosen.map(p => ({
+    id: p.id, name: p.name, values: PACKINGS.map(pack => byProduct.get(p.id).get(pack) ?? '—')
+  })).filter(row => row.values.some(value => value !== '—'));
+  const grouped = new Map();
+  for (const row of rows) {
+    const note = notes.get(row.id);
+    if (!note) continue;
+    if (!grouped.has(note)) grouped.set(note, []);
+    grouped.get(note).push(row.name);
+  }
+  const terms = [...grouped].map(([note, names]) => grouped.size === 1 ? note : names.join(', ') + ' — ' + note);
+  return {city, columns: PACKINGS, rows, latest, terms};
 }

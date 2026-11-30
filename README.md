@@ -19,7 +19,7 @@ Daily wholesale rate portal for Vishwas Refoils & Consumer Limited.
 
 Rajkot and Ahmedabad have their own rates. Udaan uses its selected city/product source and configured formulas. Review the source and formula fields before saving linked products.
 
-- `poster.html` — admin-only Ahmedabad poster, using the original emerald–gold artwork, saved live rates, N/S Tin columns, and HD PNG download. It refreshes on rate events, every 15 seconds, on returning to the page, and before export. Failed checks disable download. All active Ahmedabad products are always included, including newly added oils. Packing columns and names come only from current saved Ahmedabad rates; deletions, renames and N/S Tin are reflected automatically. Products without saved rates show blank (—) cells.
+- `poster.html` — open **AHD POSTER** or **RAJKOT POSTER** from admin Rate Check, select the city’s products to quote, then download the HD PNG. The poster reads saved rates for the ten supported packs, refreshes on changes, every 15 seconds and before export. Product choices are remembered per city and admin in the current browser.
 
 ## Development checks
 
