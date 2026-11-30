@@ -1,16 +1,15 @@
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/+esm';
 import {SUPABASE_URL, SUPABASE_ANON_KEY} from './supabase-config.js';
 import {resolvePosterCity, buildPoster, posterProducts} from './poster-data.js?v=20261130-2';
-import {renderPoster} from './poster-render.js?v=20261130-2';
+import {renderPoster} from './poster-render.js?v=20261130-3';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {persistSession:true, autoRefreshToken:true, detectSessionInUrl:false, storageKey:'vrcl-admin-auth'}
 });
 const $ = id => document.getElementById(id);
 let city;
-const art = {logo:new Image(), template:new Image()};
-art.logo.src = './logo.png';
-art.template.src = './assets/poster/ahmedabad-template.png';
+const art = new Image();
+art.src = './assets/poster/ahmedabad-template.png';
 
 let adminId = null, accessVersion = 0, selection = new Set(), snapshot = null;
 let channel = null, refreshTimer, pending = null, queued = false, exporting = false;
@@ -151,7 +150,7 @@ async function fetchSnapshot() {
   if (ps.error) throw ps.error;
   if (rs.error) throw rs.error;
   if (ps.data.length >= 1000 || rs.data.length >= 1000) throw new Error('Rate list exceeds the verification limit.');
-  if (!art.logo.naturalWidth || !art.template.naturalWidth) await Promise.all([art.logo.decode(), art.template.decode()]);
+  if (!art.naturalWidth) await art.decode();
   if (!adminId || version !== accessVersion) throw new Error('Session changed. Please sign in again.');
   snapshot = {products:posterProducts(ps.data, city), rates:rs.data};
   display(); watch();
