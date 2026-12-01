@@ -1,0 +1,14 @@
+Rajkot poster font notices
+===========================
+
+OpenSans-Bold.ttf and OpenSans-ExtraBold.ttf
+Copyright 2020 The Open Sans Project Authors.
+Licensed under the SIL Open Font License, Version 1.1.
+https://openfontlicense.org
+
+P052-Bold.otf
+Part of the URW Base 35 font collection.
+Copyright URW Software & Type GmbH and contributors.
+Licensed under the GNU General Public License, Version 2, with the font
+embedding exception. See the distribution notice supplied by URW Base 35:
+https://github.com/ArtifexSoftware/urw-base35-fonts
