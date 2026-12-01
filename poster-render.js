@@ -46,7 +46,10 @@ export function renderPoster(canvas,art,model,date=new Date()) {
   ctx.beginPath();ctx.roundRect(1312,23,202,53,26.5);ctx.strokeStyle='rgba(255,255,255,.62)';ctx.lineWidth=1;ctx.stroke();
   ctx.restore();
   const dateText=date.toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata'});
-  text(dateText,1413,51,176,29,'#002b27','bold Georgia');
+  ctx.save();
+  ctx.shadowColor='rgba(0,42,31,.18)';ctx.shadowBlur=2;ctx.shadowOffsetY=1;ctx.letterSpacing='1px';
+  text(dateText,1413,51,176,31,'#002b27','bold Georgia');
+  ctx.restore();
   const left=19,right=1517,top=221,productWidth=model.columns.length?296:right-left,cellWidth=model.columns.length?(right-left-productWidth)/model.columns.length:0;
   ctx.save();ctx.beginPath();ctx.roundRect(left,top,right-left,tableBottom-top,15);ctx.clip();
   const header=ctx.createLinearGradient(0,top,0,298);header.addColorStop(0,'#00613c');header.addColorStop(1,'#003d27');
@@ -61,7 +64,7 @@ export function renderPoster(canvas,art,model,date=new Date()) {
     const y=298+i*rowHeight, row=model.rows[i];
     ctx.fillStyle=i%2?'#e9f2d4':'#fffef4';ctx.fillRect(left,y,right-left,rowHeight);
     if(row){text(row.name,left+15,y+rowHeight/2,productWidth-28,23,'#002d2b','bold Arial','left');
-      row.values.forEach((v,j)=>text(v,left+productWidth+(j+.5)*cellWidth,y+rowHeight/2,cellWidth-10,24,'#061e50','Arial'));}
+      row.values.forEach((v,j)=>text(v,left+productWidth+(j+.5)*cellWidth,y+rowHeight/2,cellWidth-10,24,'#061e50','bold Arial'));}
     ctx.strokeStyle='#e4d293';ctx.lineWidth=.75;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.stroke();
   }
   ctx.strokeStyle='#daa520';ctx.lineWidth=1;
@@ -74,7 +77,7 @@ export function renderPoster(canvas,art,model,date=new Date()) {
       ctx.fillStyle='#004c2f';ctx.strokeStyle='#d9a300';ctx.lineWidth=2;ctx.beginPath();ctx.arc(623,y,19,0,Math.PI*2);ctx.fill();ctx.stroke();
       text(String(number),623,y,30,29,'white','bold Georgia');
     }
-    text(line,674,y,785,27,'#061e50','Georgia','left');
+    text(line,674,y,785,27,'#061e50','bold Georgia','left');
     if(terms[i+1]?.number){ctx.strokeStyle='#d9a300';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(591,y+21);ctx.lineTo(1467,y+21);ctx.stroke();}
   });
   return dateText;
@@ -89,7 +92,7 @@ export function renderPoster(canvas,art,model,date=new Date()) {
 
 // Preserve paragraph breaks and number each saved Rajkot note only once.
 function rajkotTerms(ctx, notes) {
-  ctx.font = '27px Georgia';
+  ctx.font = 'bold 27px Georgia';
   const result = [];
   notes.forEach((note, index) => {
     const start = result.length;

@@ -79,7 +79,9 @@ export function renderRajkotPoster(canvas,master,model,date,plate){
   box(1312,23,202,53,26.5,null,'rgba(255,255,255,.62)',1);
   ctx.restore();
   const dateText=date.toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata'});
-  label(dateText,1413,51,29,serif,'#002b27',{bold:true,max:176});
+  ctx.save();ctx.shadowColor='rgba(0,42,31,.18)';ctx.shadowBlur=2;ctx.shadowOffsetY=1;
+  label(dateText,1413,51,31,serif,'#002b27',{bold:true,track:1,max:176});
+  ctx.restore();
   const gold=gradient(top,bottom,[[0,'#bd8e34'],[.12,'#f1da8a'],[.53,'#b78b32'],[1,'#c8a14a']]);
   ctx.save();rr(left,top,right-left,bottom-top,14);ctx.clip();
   rect(left,top,right-left,headerH,gradient(top,top+headerH,[[0,t.headerTop],[.52,t.mid],[1,t.headerBottom]]));
@@ -170,16 +172,16 @@ export function renderRajkotPoster(canvas,master,model,date,plate){
   for(let j=0;j<4;j++){
     const yy=y+26+j*29;
     num(j+1,col1X,yy);
-    label(flat[j],col1X+24,yy+1,20,sans,t.ink,{align:'left',max:440});
+    label(flat[j],col1X+24,yy+1,20,sans,t.ink,{bold:true,align:'left',max:440});
     if(j<3)line(col1X+23,yy+14,878,yy+14,'#dec995',.65);
   }
   line(904,y+17,904,edge-16,'#ceab60',.85);
   num(5,col2X,y+38);
-  label('Advance payment CP pack',col2X+25,y+27,20,sans,t.ink,{align:'left',max:520});
+  label('Advance payment CP pack',col2X+25,y+27,20,sans,t.ink,{bold:true,align:'left',max:520});
   label('₹0.50 per litre',col2X+25,y+49,21,sans,t.ink,{bold:true,align:'left',max:520});
   line(col2X+25,y+66,1478,y+66,'#dec995',.65);
   num(6,col2X,y+101);
-  ['Mustard 170 gm bottle instant','payment discount ₹0.15 per bottle','in packing'].forEach((s,i)=>label(s,col2X+25,y+85+21*i,20,sans,t.ink,{align:'left',bold:i===1,max:520}));
+  ['Mustard 170 gm bottle instant','payment discount ₹0.15 per bottle','in packing'].forEach((s,i)=>label(s,col2X+25,y+85+21*i,20,sans,t.ink,{align:'left',bold:true,max:520}));
   line(0,y+1,w,y+1,'#d5ae54',2);line(0,edge,w,edge,'#d6ac4c',2);
   rect(0,edge+1,w,h-edge-1,gradient(edge,h,[[0,t.mid],[1,t.deep]]));
   const footerInk='#f7e4aa';
