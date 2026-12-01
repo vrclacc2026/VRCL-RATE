@@ -24,25 +24,20 @@ export function renderRajkotPoster(canvas,master,model,date,plate){
   const t={deep:'#003d2b', mid:'#00573a', highlight:'#24744b', headerTop:'#07633f', headerBottom:'#003d28', ink:'#123b2b', headInk:'#fff9de', stripe:'#eaf1d8', rule:'#d9cd93'};
   const packs=model.columns, products=model.rows.map(row=>[row.name,...row.values]);
   const ctx=canvas.getContext('2d');
-  const w=1536, left=19, right=1517, top=219, headerH=66, nameW=247;
+  const w=1536, left=19, right=1517, top=219, headerH=66, nameW=296;
   const cw=(right-left-nameW)/packs.length;
-  // Preserve full saved names; longer names get another line, never a truncated label.
+  // Match Ahmedabad: every product name stays on one line and scales only as needed.
   const layouts=products.map(([name])=>{
     let size=23;
     ctx.font='bold '+size+'px CardFigure';
-    while(size>14 && name.split(/\s+/).some(word=>ctx.measureText(word).width>nameW-36)){
+    while(size>13 && ctx.measureText(name).width>nameW-28){
       size-=.5;ctx.font='bold '+size+'px CardFigure';
     }
-    const lines=[];let line='';
-    for(const word of name.split(/\s+/)){
-      const next=line?line+' '+word:word;
-      if(line && ctx.measureText(next).width>nameW-36){lines.push(line);line=word;}else line=next;
-    }
-    if(line)lines.push(line);
-    return {lines,size,height:Math.max(43,lines.length*(size+3)+10)};
+    return {name,size,height:43};
   });
   const bottom=top+headerH+layouts.reduce((sum,row)=>sum+row.height,0);
-  const h=bottom+382, scale=Math.min(3,Math.sqrt(15500000/(w*h)),15750/h);
+  const payH=178,termsH=166,footerH=36;
+  const h=bottom+14+payH+10+termsH+footerH, scale=Math.min(3,Math.sqrt(15500000/(w*h)),15750/h);
   canvas.width=Math.floor(w*scale);canvas.height=Math.floor(h*scale);
   ctx.scale(canvas.width/w,canvas.height/h);
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
@@ -94,10 +89,10 @@ export function renderRajkotPoster(canvas,master,model,date,plate){
   });
   let rowY=top+headerH;
   products.forEach(([name,...values],r)=>{
-    const y=rowY,{lines,size,height:rowH}=layouts[r];
+    const y=rowY,{size,height:rowH}=layouts[r];
     rowY+=rowH;
     rect(left,y,right-left,rowH,r%2?t.stripe:'#fffdf2');
-    lines.forEach((line,i)=>label(line,left+20,y+rowH/2+1+(i-(lines.length-1)/2)*(size+3),size,'CardFigure','#133a2d',{bold:true,align:'left',max:nameW-36}));
+    label(name,left+16,y+rowH/2+1,size,'CardFigure','#133a2d',{bold:true,align:'left',max:nameW-28});
     values.forEach((v,j)=>label(v,left+nameW+(j+.5)*cw,y+rowH/2+1,23,'RateBold',v==='—'?'#748273':'#163a2e',{bold:true,max:cw-6}));
     line(left,y,right,y,r===0?'#caa54b':t.rule,r===0?1.65:.8);
   });
@@ -108,7 +103,7 @@ export function renderRajkotPoster(canvas,master,model,date,plate){
   }
   ctx.restore();
   box(left,top,right-left,bottom-top,14,null,gold,2.2);
-  const payTop=bottom+14,payH=178;
+  const payTop=bottom+14;
   const gap=20,inset=22,cardW=(right-left-2*inset-2*gap)/3;
   const cardY=payTop+34,cardH=128;
   const edging=gradient(payTop,payTop+payH,[
@@ -150,16 +145,16 @@ export function renderRajkotPoster(canvas,master,model,date,plate){
     label(names[0],middle,cardY+92,20,'RateBold','#133e2d',{bold:true,max:cardW-32});
     label(i===0?'Advance payment discount':names[1],middle,cardY+114,i===0?16:20,i===0?sans:'RateBold',i===0?'#4b6250':'#133e2d',{bold:i!==0,max:cardW-30});
   });
-  const y=payTop+payH+10,height=144,edge=y+height;
+  const y=payTop+payH+10,height=termsH,edge=y+height;
   rect(0,y,w,height,gradient(y,edge,[[0,t.highlight],[.18,t.mid],[1,t.deep]]));
-  // Scale the original terms artwork proportionally to fit the compact footer.
+  // Give the terms artwork enough scale to match Ahmedabad while keeping the footer compact.
   masterSlice(0,758,580,226,0,y,580*height/226,height);
   ctx.beginPath();
-  ctx.moveTo(395,y+4);ctx.lineTo(1485,y+4);
-  ctx.quadraticCurveTo(1510,y+4,1510,y+27);
-  ctx.lineTo(1510,edge-25);ctx.quadraticCurveTo(1510,edge-4,1486,edge-4);
-  ctx.lineTo(287,edge-4);ctx.bezierCurveTo(342,edge-7,350,y+103,361,y+47);
-  ctx.quadraticCurveTo(370,y+4,395,y+4);ctx.closePath();
+  ctx.moveTo(382,y+4);ctx.lineTo(1489,y+4);
+  ctx.quadraticCurveTo(1514,y+4,1514,y+29);
+  ctx.lineTo(1514,edge-27);ctx.quadraticCurveTo(1514,edge-4,1490,edge-4);
+  ctx.lineTo(278,edge-4);ctx.bezierCurveTo(330,edge-7,338,y+119,350,y+54);
+  ctx.quadraticCurveTo(357,y+4,382,y+4);ctx.closePath();
   ctx.fillStyle='#fffdf2';ctx.fill();ctx.strokeStyle='#dcb64e';ctx.lineWidth=1.8;ctx.stroke();
   function num(number,x,yy){
     ctx.beginPath();ctx.arc(x,yy,12,0,Math.PI*2);
@@ -168,20 +163,19 @@ export function renderRajkotPoster(canvas,master,model,date,plate){
     label(String(number),x,yy+1,17,serif,t.headInk,{bold:true});
   }
   const flat=rules.map(r=>r.replace(/<[^>]+>/g,''));
-  const col1X=402,col2X=931;
+  const col1X=386,col2X=936;
   for(let j=0;j<4;j++){
-    const yy=y+26+j*29;
+    const yy=y+31+j*34;
     num(j+1,col1X,yy);
-    label(flat[j],col1X+24,yy+1,20,sans,t.ink,{bold:true,align:'left',max:440});
-    if(j<3)line(col1X+23,yy+14,878,yy+14,'#dec995',.65);
+    label(flat[j],col1X+25,yy+1,21,sans,t.ink,{bold:true,align:'left',max:470});
+    if(j<3)line(col1X+24,yy+17,890,yy+17,'#dec995',.65);
   }
-  line(904,y+17,904,edge-16,'#ceab60',.85);
-  num(5,col2X,y+38);
-  label('Advance payment CP pack',col2X+25,y+27,20,sans,t.ink,{bold:true,align:'left',max:520});
-  label('₹0.50 per litre',col2X+25,y+49,21,sans,t.ink,{bold:true,align:'left',max:520});
-  line(col2X+25,y+66,1478,y+66,'#dec995',.65);
-  num(6,col2X,y+101);
-  ['Mustard 170 gm bottle instant','payment discount ₹0.15 per bottle','in packing'].forEach((s,i)=>label(s,col2X+25,y+85+21*i,20,sans,t.ink,{align:'left',bold:true,max:520}));
+  line(910,y+18,910,edge-17,'#ceab60',.85);
+  num(5,col2X,y+43);
+  label('Advance payment CP pack · ₹0.50 per litre',col2X+26,y+43,21,sans,t.ink,{bold:true,align:'left',max:540});
+  line(col2X+25,y+72,1482,y+72,'#dec995',.65);
+  num(6,col2X,y+116);
+  ['Mustard 170 gm bottle instant payment','discount ₹0.15 per bottle in packing'].forEach((s,i)=>label(s,col2X+26,y+103+27*i,21,sans,t.ink,{align:'left',bold:true,max:540}));
   line(0,y+1,w,y+1,'#d5ae54',2);line(0,edge,w,edge,'#d6ac4c',2);
   rect(0,edge+1,w,h-edge-1,gradient(edge,h,[[0,t.mid],[1,t.deep]]));
   const footerInk='#f7e4aa';
