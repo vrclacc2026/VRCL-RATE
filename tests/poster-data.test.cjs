@@ -25,6 +25,15 @@ test('aliases preserve container, weight, volume, N and S; price precision is pr
     rate('p','500 ml pouches',70.10),rate('p','5Ltr Jar',888),rate('p','2 Liters Jar',304)]);
   assert.equal(model.rows[0].values.join('|'), '—|2501.25|2010|2005|888.00|304.00|142.05|—|74.40|70.10');
 });
+test('every paise value from 0.01 through 5000.00 is rendered without a one-paise difference', () => {
+  for (let paise = 1; paise <= 500000; paise++) {
+    const saved = (paise / 100).toFixed(2);
+    assert.equal(formatRate(saved, '1 LTR BOTTLE'), saved);
+  }
+  for (const saved of ['0.01', '9999999999.98', '9999999999.99']) {
+    assert.equal(formatRate(saved, '1 LTR BOTTLE'), saved);
+  }
+});
 test('product ID, selected product, active state and Ahmedabad city all have to match', () => {
   const ps = [product('p','PALM NOV'),product('s','PALM DEC'),product('r','PALM RAJ','Rajkot'),{...product('off'),active:false}];
   const rs = [rate('p','1 L POUCH',140),rate('s','1 L POUCH',150),rate('p','1 L POUCH',500,'Rajkot'),
