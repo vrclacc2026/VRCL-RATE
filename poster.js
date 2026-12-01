@@ -1,8 +1,8 @@
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/+esm';
 import {SUPABASE_URL, SUPABASE_ANON_KEY} from './supabase-config.js';
 import {resolvePosterCity, buildPoster, posterProducts} from './poster-data.js?v=20261130-2';
-import {renderPoster} from './poster-render.js?v=20261130-3';
-import {loadRajkotAssets, renderRajkotPoster} from './poster-rajkot.js?v=20261130-4';
+import {renderPoster} from './poster-render.js?v=20261201-2';
+import {loadRajkotAssets, renderRajkotPoster} from './poster-rajkot.js?v=20261201-2';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {persistSession:true, autoRefreshToken:true, detectSessionInUrl:false, storageKey:'vrcl-admin-auth'}
@@ -10,7 +10,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 const $ = id => document.getElementById(id);
 let city, rajkotPlate;
 const art = new Image();
-art.src = './assets/poster/ahmedabad-template.png';
+art.src = './assets/poster/ahmedabad-template-hd-v3.png?v=20261201-3';
 
 let adminId = null, accessVersion = 0, selection = new Set(), snapshot = null;
 let channel = null, refreshTimer, pending = null, queued = false, exporting = false;

@@ -9,34 +9,44 @@ export function renderPoster(canvas,art,model,date=new Date()) {
   ].map((line, i) => ({line, number: i + 1}));
   const extra = Math.max(0, terms.length - 4) * 43;
   const offset = tableBottom - 758, height = 1024 + offset + extra;
-  const scale = Math.min(2.5, Math.sqrt(15500000 / (1536 * height)), 15750 / height);
+  const scale = Math.min(3, Math.sqrt(15500000 / (1536 * height)), 15750 / height);
   canvas.width = Math.floor(1536 * scale);
   canvas.height = Math.floor(height * scale);
   ctx.scale(canvas.width / 1536, canvas.height / height);
-  ctx.drawImage(art,0,0,1536,758,0,0,1536,758);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  const artScaleX=art.naturalWidth/1536,artScaleY=art.naturalHeight/1024;
+  const artSlice=(sx,sy,sw,sh,dx,dy,dw,dh)=>ctx.drawImage(art,sx*artScaleX,sy*artScaleY,sw*artScaleX,sh*artScaleY,dx,dy,dw,dh);
+  artSlice(0,0,1536,758,0,0,1536,758);
   if (extra) {
     // Extend the stationery above its bottom border when saved notes need more space.
-    ctx.drawImage(art,0,758,1536,214,0,tableBottom,1536,214);
-    ctx.drawImage(art,0,972,1536,1,0,972+offset,1536,extra);
-    ctx.drawImage(art,0,972,1536,52,0,972+offset+extra,1536,52);
+    artSlice(0,758,1536,214,0,tableBottom,1536,214);
+    artSlice(0,972,1536,1,0,972+offset,1536,extra);
+    artSlice(0,972,1536,52,0,972+offset+extra,1536,52);
   } else {
-    ctx.drawImage(art,0,758,1536,266,0,tableBottom,1536,266);
+    artSlice(0,758,1536,266,0,tableBottom,1536,266);
   }
   if (rajkot) {
     // Replace the two Ahmedabad-specific inscriptions on the original stationery.
-    ctx.drawImage(art,1020,177,5,31,834,177,185,31);
+    artSlice(1020,177,5,31,834,177,185,31);
     ctx.save();ctx.letterSpacing='2px';
     text('RAJKOT',926,193,172,25,'#302b32','bold Arial');
     ctx.restore();
-    ctx.drawImage(art,389,991,10,31,414,991+offset+extra,407,31);
+    artSlice(389,991,10,31,414,991+offset+extra,407,31);
     text('RAJKOT',616,1009+offset+extra,375,29,'#ffdf73','bold Georgia');
   }
   if(offset>0){ctx.fillStyle='#fffef4';ctx.fillRect(0,758,1536,offset);}
-  // Replace the old date inside the original gold badge, preserving its border.
-  const badge=ctx.createLinearGradient(0,27,0,71);badge.addColorStop(0,'#fffef0');badge.addColorStop(1,'#fff1b7');
-  ctx.fillStyle=badge;ctx.fillRect(1332,30,160,39);
+  // The source artwork contains an old date. Redraw the complete rounded badge so
+  // no square cover patch can show at HD export size.
+  const badge=ctx.createLinearGradient(0,19,0,80);badge.addColorStop(0,'#fffef2');badge.addColorStop(.55,'#fff9d7');badge.addColorStop(1,'#f8eaa8');
+  ctx.save();
+  ctx.shadowColor='rgba(82,58,0,.16)';ctx.shadowBlur=4;ctx.shadowOffsetY=1;
+  ctx.beginPath();ctx.roundRect(1308,19,210,61,30.5);ctx.fillStyle=badge;ctx.fill();
+  ctx.shadowColor='transparent';ctx.strokeStyle='#edb600';ctx.lineWidth=3;ctx.stroke();
+  ctx.beginPath();ctx.roundRect(1312,23,202,53,26.5);ctx.strokeStyle='rgba(255,255,255,.62)';ctx.lineWidth=1;ctx.stroke();
+  ctx.restore();
   const dateText=date.toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata'});
-  text(dateText,1412,51,167,30,'#002b27','bold Georgia');
+  text(dateText,1413,51,176,29,'#002b27','bold Georgia');
   const left=19,right=1517,top=221,productWidth=model.columns.length?296:right-left,cellWidth=model.columns.length?(right-left-productWidth)/model.columns.length:0;
   ctx.save();ctx.beginPath();ctx.roundRect(left,top,right-left,tableBottom-top,15);ctx.clip();
   const header=ctx.createLinearGradient(0,top,0,298);header.addColorStop(0,'#00613c');header.addColorStop(1,'#003d27');

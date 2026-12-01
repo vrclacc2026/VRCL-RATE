@@ -42,10 +42,12 @@ export function renderRajkotPoster(canvas,master,model,date,plate){
     return {lines,size,height:Math.max(43,lines.length*(size+3)+10)};
   });
   const bottom=top+headerH+layouts.reduce((sum,row)=>sum+row.height,0);
-  const h=bottom+382, scale=Math.min(2.5,Math.sqrt(15500000/(w*h)),15750/h);
+  const h=bottom+382, scale=Math.min(3,Math.sqrt(15500000/(w*h)),15750/h);
   canvas.width=Math.floor(w*scale);canvas.height=Math.floor(h*scale);
   ctx.scale(canvas.width/w,canvas.height/h);
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  const masterScaleX=master.naturalWidth/1536,masterScaleY=master.naturalHeight/1024;
+  const masterSlice=(sx,sy,sw,sh,dx,dy,dw,dh)=>ctx.drawImage(master,sx*masterScaleX,sy*masterScaleY,sw*masterScaleX,sh*masterScaleY,dx,dy,dw,dh);
   const sans='Arial',serif='Heritage,Georgia,serif';
   function rect(x,y,width,height,fill){ctx.fillStyle=fill;ctx.fillRect(x,y,width,height);}
   function gradient(y1,y2,stops){const g=ctx.createLinearGradient(0,y1,0,y2);stops.forEach(([p,c])=>g.addColorStop(p,c));return g;}
@@ -62,13 +64,22 @@ export function renderRajkotPoster(canvas,master,model,date,plate){
   }
   function diamond(x,y,size,col){ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/4);rect(-size/2,-size/2,size,size,col);ctx.restore();}
   rect(0,0,w,h,'#fffdf1');
-  ctx.drawImage(master,0,0,w,218,0,0,w,218);
+  masterSlice(0,0,w,218,0,0,w,218);
   // Keep the brand mark and Gujarati masthead from the actual green stationery.
-  ctx.drawImage(master,1020,177,5,31,834,177,185,31);
+  masterSlice(1020,177,5,31,834,177,185,31);
   label('RAJKOT',926,193,25,sans,'#302b32',{bold:true,track:2});
-  rect(1332,30,161,39,gradient(30,69,[[0,'#fffdf0'],[1,'#fff1bf']]));
+  // Fully cover the source artwork's old date with a clean rounded badge.
+  // A rectangular fill leaves visible corners when the poster is enlarged.
+  const dateBadge=gradient(19,80,[[0,'#fffef2'],[.55,'#fff9d7'],[1,'#f8eaa8']]);
+  ctx.save();
+  ctx.shadowColor='rgba(82,58,0,.16)';ctx.shadowBlur=4;ctx.shadowOffsetY=1;
+  box(1308,19,210,61,30.5,dateBadge,null);
+  ctx.shadowColor='transparent';
+  box(1308,19,210,61,30.5,null,'#edb600',3);
+  box(1312,23,202,53,26.5,null,'rgba(255,255,255,.62)',1);
+  ctx.restore();
   const dateText=date.toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata'});
-  label(dateText,1412,51,26,serif,'#002b27',{bold:true,max:161});
+  label(dateText,1413,51,29,serif,'#002b27',{bold:true,max:176});
   const gold=gradient(top,bottom,[[0,'#bd8e34'],[.12,'#f1da8a'],[.53,'#b78b32'],[1,'#c8a14a']]);
   ctx.save();rr(left,top,right-left,bottom-top,14);ctx.clip();
   rect(left,top,right-left,headerH,gradient(top,top+headerH,[[0,t.headerTop],[.52,t.mid],[1,t.headerBottom]]));
@@ -140,7 +151,7 @@ export function renderRajkotPoster(canvas,master,model,date,plate){
   const y=payTop+payH+10,height=144,edge=y+height;
   rect(0,y,w,height,gradient(y,edge,[[0,t.highlight],[.18,t.mid],[1,t.deep]]));
   // Scale the original terms artwork proportionally to fit the compact footer.
-  ctx.drawImage(master,0,758,580,226,0,y,580*height/226,height);
+  masterSlice(0,758,580,226,0,y,580*height/226,height);
   ctx.beginPath();
   ctx.moveTo(395,y+4);ctx.lineTo(1485,y+4);
   ctx.quadraticCurveTo(1510,y+4,1510,y+27);
