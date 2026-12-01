@@ -2,12 +2,13 @@ import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2
 import {SUPABASE_URL, SUPABASE_ANON_KEY} from './supabase-config.js';
 import {resolvePosterCity, buildPoster, posterProducts} from './poster-data.js?v=20261130-2';
 import {renderPoster} from './poster-render.js?v=20261130-3';
+import {loadRajkotAssets, renderRajkotPoster} from './poster-rajkot.js?v=20261130-4';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {persistSession:true, autoRefreshToken:true, detectSessionInUrl:false, storageKey:'vrcl-admin-auth'}
 });
 const $ = id => document.getElementById(id);
-let city;
+let city, rajkotPlate;
 const art = new Image();
 art.src = './assets/poster/ahmedabad-template.png';
 
@@ -109,7 +110,9 @@ function display() {
     const now = new Date();
     const signature = JSON.stringify([model.city, model.rows, model.terms, now.toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata'})]);
     if (signature !== posterSignature) {
-      renderPoster($('poster'), art, model, now); exactTable(model); posterSignature = signature;
+      if(city==='Rajkot') renderRajkotPoster($('poster'),art,model,now,rajkotPlate);
+      else renderPoster($('poster'),art,model,now);
+      exactTable(model); posterSignature = signature;
     }
     currentModel = model;
     $('empty').hidden = true; $('preview').hidden = false; $('previewTools').hidden = false; $('rateDetails').hidden = false;
@@ -151,6 +154,7 @@ async function fetchSnapshot() {
   if (rs.error) throw rs.error;
   if (ps.data.length >= 1000 || rs.data.length >= 1000) throw new Error('Rate list exceeds the verification limit.');
   if (!art.naturalWidth) await art.decode();
+  if (city==='Rajkot') rajkotPlate=await loadRajkotAssets();
   if (!adminId || version !== accessVersion) throw new Error('Session changed. Please sign in again.');
   snapshot = {products:posterProducts(ps.data, city), rates:rs.data};
   display(); watch();
