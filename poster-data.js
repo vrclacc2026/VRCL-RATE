@@ -5,7 +5,7 @@ export function resolvePosterCity(value) {
 }
 export const PACKINGS = Object.freeze([
   '15 KG N TIN', '15 KG S TIN', '15 LTR N TIN', '15 LTR S TIN',
-  '5 LTR JAR', '2 LTR JAR', '1 LTR BOTTLE', '1 LTR POUCH', '500 ML BOTTLE', '500 ML POUCH'
+  '5 LTR JAR', '4 KG JAR', '2 LTR JAR', '1 LTR BOTTLE', '1 LTR POUCH', '500 ML BOTTLE', '500 ML POUCH'
 ]);
 
 export function packingKey(value) {

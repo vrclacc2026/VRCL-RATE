@@ -19,7 +19,7 @@ Daily wholesale rate portal for Vishwas Refoils & Consumer Limited.
 
 Rajkot and Ahmedabad have their own rates. Udaan uses its selected city/product source and configured formulas. Review the source and formula fields before saving linked products.
 
-- `poster.html` — open **AHD POSTER** or **RAJKOT POSTER** from admin Rate Check, select the city’s products to quote, then download the HD PNG. The poster reads saved rates for the ten supported packs, refreshes on changes, every 15 seconds and before export. Product choices are remembered per city and admin in the current browser.
+- `poster.html` — open **AHD POSTER** or **RAJKOT POSTER** from admin Rate Check, select the city’s products to quote, then download the HD PNG. The poster reads saved rates for eleven supported packs, including 4 KG JAR after 5 LTR JAR, refreshes on changes, every 15 seconds and before export. Product choices are remembered per city and admin in the current browser.
 
 ## Development checks
 

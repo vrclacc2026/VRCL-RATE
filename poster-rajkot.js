@@ -150,11 +150,11 @@ export function renderRajkotPoster(canvas,master,model,date,plate){
   // Give the terms artwork enough scale to match Ahmedabad while keeping the footer compact.
   masterSlice(0,758,580,226,0,y,580*height/226,height);
   ctx.beginPath();
-  ctx.moveTo(382,y+4);ctx.lineTo(1489,y+4);
+  ctx.moveTo(462,y+4);ctx.lineTo(1489,y+4);
   ctx.quadraticCurveTo(1514,y+4,1514,y+29);
   ctx.lineTo(1514,edge-27);ctx.quadraticCurveTo(1514,edge-4,1490,edge-4);
-  ctx.lineTo(278,edge-4);ctx.bezierCurveTo(330,edge-7,338,y+119,350,y+54);
-  ctx.quadraticCurveTo(357,y+4,382,y+4);ctx.closePath();
+  ctx.lineTo(358,edge-4);ctx.bezierCurveTo(410,edge-7,418,y+119,430,y+54);
+  ctx.quadraticCurveTo(437,y+4,462,y+4);ctx.closePath();
   ctx.fillStyle='#fffdf2';ctx.fill();ctx.strokeStyle='#dcb64e';ctx.lineWidth=1.8;ctx.stroke();
   function num(number,x,yy){
     ctx.beginPath();ctx.arc(x,yy,12,0,Math.PI*2);
@@ -163,11 +163,11 @@ export function renderRajkotPoster(canvas,master,model,date,plate){
     label(String(number),x,yy+1,17,serif,t.headInk,{bold:true});
   }
   const flat=rules.map(r=>r.replace(/<[^>]+>/g,''));
-  const col1X=386,col2X=936;
+  const col1X=466,col2X=936;
   for(let j=0;j<4;j++){
     const yy=y+31+j*34;
     num(j+1,col1X,yy);
-    label(flat[j],col1X+25,yy+1,21,sans,t.ink,{bold:true,align:'left',max:470});
+    label(flat[j],col1X+25,yy+1,21,sans,t.ink,{bold:true,align:'left',max:390});
     if(j<3)line(col1X+24,yy+17,890,yy+17,'#dec995',.65);
   }
   line(910,y+18,910,edge-17,'#ceab60',.85);
