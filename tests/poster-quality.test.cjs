@@ -15,8 +15,8 @@ test('Ahmedabad and Rajkot use a full rounded date badge without a square patch'
 });
 
 test('poster loads the 3x realistic HD master and both renderers export it at 3x', () => {
-  assert.match(read('poster.js'), /ahmedabad-template-hd-v3\.png/);
-  assert.equal(fs.existsSync(path.join(root, 'assets/poster/ahmedabad-template-hd-v3.png')), true);
+  assert.match(read('poster.js'), /ahmedabad-template-hd-v4\.png/);
+  assert.equal(fs.existsSync(path.join(root, 'assets/poster/ahmedabad-template-hd-v4.png')), true);
   assert.match(read('poster-render.js'), /Math\.min\(3,/);
   assert.match(read('poster-rajkot.js'), /Math\.min\(3,/);
   assert.match(read('poster-render.js'), /naturalWidth\/1536/);
