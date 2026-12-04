@@ -13,17 +13,17 @@ const products = [product('p', 'PALM'), product('s', 'SOYA')];
 const make = (rates, ids = ['p'], ps = products) => buildPoster(ps, rates, new Set(ids));
 const cell = (model, id, pack) => model.rows.find(p => p.id === id).values[model.columns.indexOf(pack)];
 
-test('the eleven approved columns include 4 KG JAR after 5 LTR JAR, independent of saved packing order', () => {
-  const model = make([rate('p','4 KG JAR',900),rate('p','15 LTR BUCKET',800),rate('p','15 LTR TAP JAR',700),
+test('twelve columns include one 15 LTR JAR/BUCKET column and keep 5 LTR JAR and 4 KG JAR separate', () => {
+  const model = make([rate('p','4 KG JAR',900),rate('p','15 LTR BUCKET',700),rate('p','15 LTR TAP JAR',700),
     rate('p','15 KG NEW TIN',2650),rate('p','1 LTR BOTTLE',145)]);
-  assert.equal(model.columns.join('|'), '15 KG N TIN|15 KG S TIN|15 LTR N TIN|15 LTR S TIN|5 LTR JAR|4 KG JAR|2 LTR JAR|1 LTR BOTTLE|1 LTR POUCH|500 ML BOTTLE|500 ML POUCH');
-  assert.equal(model.rows[0].values.join('|'), '2650|—|—|—|—|900.00|—|145.00|—|—|—');
+  assert.equal(model.columns.join('|'), '15 KG N TIN|15 KG S TIN|15 LTR N TIN|15 LTR S TIN|15 LTR JAR/BUCKET|5 LTR JAR|4 KG JAR|2 LTR JAR|1 LTR BOTTLE|1 LTR POUCH|500 ML BOTTLE|500 ML POUCH');
+  assert.equal(model.rows[0].values.join('|'), '2650|—|—|—|700.00|—|900.00|—|145.00|—|—|—');
 });
 test('aliases preserve container, weight, volume, N and S; price precision is preserved', () => {
   const model = make([rate('p','15kgs-old-tin',2501.25),rate('p','15 LITRES NEW TIN',2010),
     rate('p','15LTR S TIN',2005),rate('p','1L Botel',142.05),rate('p','500ml bottle',74.4),
     rate('p','500 ml pouches',70.10),rate('p','5Ltr Jar',888),rate('p','2 Liters Jar',304)]);
-  assert.equal(model.rows[0].values.join('|'), '—|2501.25|2010|2005|888.00|—|304.00|142.05|—|74.40|70.10');
+  assert.equal(model.rows[0].values.join('|'), '—|2501.25|2010|2005|—|888.00|—|304.00|142.05|—|74.40|70.10');
 });
 test('every paise value from 0.01 through 5000.00 is rendered without a one-paise difference', () => {
   for (let paise = 1; paise <= 500000; paise++) {
@@ -45,12 +45,12 @@ test('product ID, selected product, active state and Ahmedabad city all have to 
 });
 test('missing or zero pack is a dash; entirely unquoted or ineligible rows disappear', () => {
   const m = make([rate('p','15 KG N TIN',2350),rate('p','1 L POUCH',null),rate('p','5 L JAR',0),
-    rate('s','15 LTR BUCKET',2900),rate('s','15 KG N TIN','')],['p','s']);
+    rate('s','15 KG BUCKET',2900),rate('s','15 KG N TIN','')],['p','s']);
   assert.equal(m.rows.length,1); assert.equal(cell(m,'p','5 LTR JAR'),'—'); assert.equal(cell(m,'p','1 LTR POUCH'),'—');
   assert.equal(make([rate('s','15 KG S TIN','0.00')],['s']).rows.length,0);
 });
 test('only selected supported rates can block export due to ambiguity or invalid prices', () => {
-  const rs = [rate('s','15 KG N TIN',1),rate('s','15 KG NEW TIN',2),rate('p','1 L POUCH',135),rate('p','15 LTR BUCKET','invalid')];
+  const rs = [rate('s','15 KG N TIN',1),rate('s','15 KG NEW TIN',2),rate('p','1 L POUCH',135),rate('p','15 KG BUCKET','invalid')];
   assert.equal(make(rs).rows.length,1);
   assert.throws(() => make(rs,['s']), /Conflicting saved rates/);
   assert.throws(() => make([rate('p','1 L POUCH','invalid')]), /Invalid saved rate/);
@@ -96,4 +96,46 @@ test('Rajkot and Ahmedabad keep independent rates, product IDs and sale terms', 
   assert.equal(raj.terms.join('|'),'PALM — Rajkot terms|SOYA — Second product terms');
   const ahd = buildPoster(ps,rows,new Set(['common','r']),'Ahmedabad');
   assert.equal(cell(ahd,'common','1 LTR POUCH'),'110.00'); assert.equal(ahd.rows.length,1); assert.equal(ahd.terms.length,0);
+});
+
+test('15 LTR jar and bucket merge only within the selected product and city, preserving every paise', () => {
+  const ps = [product('p','PALM'),product('p','PALM','Rajkot')];
+  const rs = [rate('p','15L tap jar','1834.01'),rate('p','15 litres bucket','1834.01'),
+    rate('p','15 LTR TAP JAR','1849.99','Rajkot'),rate('p','15 LTR BUCKET','1849.99','Rajkot'),
+    rate('p','15 KG JAR',999),rate('p','5 LTR JAR','629.50')];
+  const model = city => buildPoster(ps,rs,new Set(['p']),city);
+  assert.equal(cell(model('Ahmedabad'),'p','15 LTR JAR/BUCKET'),'1834.01');
+  assert.equal(cell(model('Rajkot'),'p','15 LTR JAR/BUCKET'),'1849.99');
+  assert.equal(cell(model('Ahmedabad'),'p','5 LTR JAR'),'629.50');
+  rs[0].rate='1837.02';rs[1].rate='1837.02';
+  assert.equal(cell(model('Ahmedabad'),'p','15 LTR JAR/BUCKET'),'1837.02');
+  assert.equal(cell(model('Rajkot'),'p','15 LTR JAR/BUCKET'),'1849.99');
+});
+
+test('15 LTR jar/bucket uses either saved quote regardless of row order; unquoted values stay absent', () => {
+  for (const city of ['Ahmedabad','Rajkot']) {
+    const ps=[product('p','PALM',city)];
+    for (const absent of [null,'',0,'0.00']) {
+      for (const quoted of ['15 LTR TAP JAR','15 LTR BUCKET']) {
+        const other=quoted==='15 LTR TAP JAR'?'15 LTR BUCKET':'15 LTR TAP JAR';
+        const rs=[rate('p',quoted,'1834.07',city),rate('p',other,absent,city)];
+        for (const ordered of [rs,[...rs].reverse()]) {
+          const m=buildPoster(ps,ordered,new Set(['p']),city);
+          assert.equal(cell(m,'p','15 LTR JAR/BUCKET'),'1834.07');
+        }
+      }
+    }
+    assert.equal(buildPoster(ps,[rate('p','15 LTR BUCKET',0,city)],new Set(['p']),city).rows.length,0);
+  }
+});
+
+test('15 LTR jar/bucket rejects even a one-paise conflict instead of choosing or averaging rates', () => {
+  for (const city of ['Ahmedabad','Rajkot']) {
+    const ps=[product('p','PALM',city)];
+    const rs=[rate('p','15 LTR TAP JAR','1800.01',city),rate('p','15 LTR BUCKET','1800.02',city)];
+    for (const ordered of [rs,[...rs].reverse()]) {
+      assert.throws(()=>buildPoster(ps,ordered,new Set(['p']),city),/Conflicting saved rates/);
+    }
+    assert.equal(buildPoster(ps,rs,new Set(),city).rows.length,0);
+  }
 });

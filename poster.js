@@ -1,6 +1,6 @@
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/+esm';
 import {SUPABASE_URL, SUPABASE_ANON_KEY} from './supabase-config.js';
-import {resolvePosterCity, buildPoster, posterProducts} from './poster-data.js?v=20261204-1';
+import {resolvePosterCity, buildPoster, posterProducts} from './poster-data.js?v=20261204-2';
 import {renderPoster} from './poster-render.js?v=20261201-4';
 import {loadRajkotAssets, renderRajkotPoster} from './poster-rajkot.js?v=20261204-1';
 

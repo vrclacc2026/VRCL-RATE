@@ -5,6 +5,7 @@ export function resolvePosterCity(value) {
 }
 export const PACKINGS = Object.freeze([
   '15 KG N TIN', '15 KG S TIN', '15 LTR N TIN', '15 LTR S TIN',
+  '15 LTR JAR/BUCKET',
   '5 LTR JAR', '4 KG JAR', '2 LTR JAR', '1 LTR BOTTLE', '1 LTR POUCH', '500 ML BOTTLE', '500 ML POUCH'
 ]);
 
@@ -14,7 +15,8 @@ export function packingKey(value) {
     .replace(/\b(?:LITRES?|LITERS?|LTRS?|L)\b/g, 'LTR').replace(/\bKGS?\b/g, 'KG')
     .replace(/\bNEW\b/g, 'N').replace(/\bOLD\b/g, 'S')
     .replace(/\b(?:BOTTLES?|BOTTELS?|BOTELS?)\b/g, 'BOTTLE')
-    .replace(/\bPOUCHES\b/g, 'POUCH').replace(/\s+/g, ' ').trim();
+    .replace(/\bPOUCHES\b/g, 'POUCH').replace(/\s+/g, ' ').trim()
+    .replace(/^15 LTR (?:TAP JAR|JAR|BUCKET|JAR\s*\/\s*BUCKET)$/, '15 LTR JAR/BUCKET');
 }
 
 function family(product) {
@@ -39,7 +41,9 @@ export function formatRate(value, packing) {
   return number.toFixed(packing.endsWith('TIN') && Number.isInteger(number) ? 0 : 2);
 }
 
-// Join only by product ID, city and the exact pack. Never derive an S Tin or a second size from another rate.
+// Join only by product ID, city and the exact pack. The approved 15 LTR jar/bucket
+// column accepts either saved pack, but differing quoted rates remain an error.
+// Never derive an S Tin or a second size from another rate.
 export function buildPoster(products, rates, selection, city = 'Ahmedabad') {
   const chosen = posterProducts(products, city).filter(p => selection.has(p.id));
   const byProduct = new Map(chosen.map(p => [p.id, new Map()]));
@@ -55,6 +59,8 @@ export function buildPoster(products, rates, selection, city = 'Ahmedabad') {
     const pack = packingKey(rate.packing);
     if (!PACKINGS.includes(pack)) continue;
     const value = formatRate(rate.rate, pack);
+    // A missing quote for one container must not hide the other container's saved rate.
+    if (pack === '15 LTR JAR/BUCKET' && value === '—') continue;
     if (row.has(pack) && row.get(pack) !== value) {
       throw new Error('Conflicting saved rates for ' + chosen.find(p => p.id === rate.product_id).name + ' / ' + pack);
     }
