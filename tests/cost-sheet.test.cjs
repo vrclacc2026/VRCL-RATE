@@ -55,6 +55,7 @@ test('packing aliases accept shared jar/bucket only when saved rates are identic
   rows[1].rate='200.01';assert.throws(()=>savedWholesale(products,rows,'p','15 LTR JAR/BUCKET'),/Different saved rates/);
   rows[1].rate=0;assert.equal(savedWholesale(products,rows,'p','15 LTR JAR/BUCKET').fixed(2),'200.00');
   assert.equal(costPacking('15KG OLD TIN'),'15 KG S TIN');assert.equal(costPacking('170 GM BOT'),'170 GM BOTTLE');
+  assert.equal(costPacking('1 LTR POUCHES'),'1 LTR POUCH');
   assert.notEqual(costPacking('4 KG JAR'),costPacking('5 LTR JAR'));
 });
 test('cycles, blank inputs and invalid imports fail visibly', async () => {

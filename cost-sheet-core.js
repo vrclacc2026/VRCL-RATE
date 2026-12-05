@@ -67,6 +67,7 @@ export function costPacking(value) {
     .replace(/\bKGS?\b/g, 'KG').replace(/\b(?:GMS?|GRAMS?)\b/g, 'GM')
     .replace(/\bNEW\b/g, 'N').replace(/\bOLD\b/g, 'S')
     .replace(/\b(?:BOT|BOTTLES?|BOTTELS?|BOTELS?)\b/g, 'BOTTLE')
+    .replace(/\bPOUCHES\b/g, 'POUCH')
     .replace(/\bBUCCKET\b/g, 'BUCKET').replace(/\s+/g, ' ').trim()
     .replace(/^5 JAR$/, '5 LTR JAR')
     .replace(/^15 LTR (?:TAP JAR|JAR|BUCKET|JAR\s*\/\s*BUCKET)$/, '15 LTR JAR/BUCKET');
