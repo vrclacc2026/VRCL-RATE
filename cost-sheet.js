@@ -1,6 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase-config.js';
-import { calculateSheet, validateSheet } from './cost-sheet-core.js';
+import { calculateSheet, validateSheet, savedWholesale } from './cost-sheet-core.js';
+import { editGroups, isLocked, setLock, availablePackings, addCostPacking, movePacking } from './cost-sheet-packing.js';
 import { readCostSheet, saveCostSheet } from './cost-sheet-store.js';
 
 const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -26,6 +27,9 @@ function updateButtons() {
 }
 function lock(message) {
   epoch++; userId = null; sheet = null; products = []; rates = []; dirty = false; conflict = false; fresh = false; updatedAt = null;
+  if ($('packingDialog').open) $('packingDialog').close();
+  $('marutiBase').replaceChildren(); $('packingChoices').replaceChildren();
+  $('packingForm').reset?.();
   outputs.clear(); $('sections').replaceChildren(); $('freightInputs').replaceChildren();
   $('workspace').hidden = true; $('login').hidden = false; $('logout').hidden = true;
   if (channel) { client.removeChannel(channel); channel = null; }
@@ -42,16 +46,18 @@ async function requireAdmin() {
   if (userId && userId !== session.user.id) { lock('Admin account changed. Reload this page.'); return null; }
   userId = session.user.id; return userId;
 }
-function input(ref, label) {
+function input(ref, label, scope) {
   const cell = sheet.cells[ref], element = node('input', 'amount' + (ref.startsWith('M') ? ' maruti-input' : ''));
-  element.type = 'number'; element.step = 'any'; element.min = '0'; element.max = '1000000000';
+  element.type = 'text';
+  element.autocomplete = 'off';
+  element.disabled = isLocked(sheet, scope, ref[0] === 'T' ? 'H' : ref[0]);
   element.inputMode = 'decimal'; element.value = cell.value; element.dataset.cell = ref;
   element.setAttribute('aria-label', label); element.title = label + ' · Excel ' + ref;
   return element;
 }
-function cellView(ref, label, extraClass = '') {
+function cellView(ref, label, scope, extraClass = '') {
   const td = node('td', extraClass), cell = sheet.cells[ref];
-  if (cell?.kind === 'input') td.append(input(ref, label));
+  if (cell?.kind === 'input') td.append(input(ref, label, scope));
   else {
     const span = node('span', '', '—'); td.append(span);
     if (!outputs.has(ref)) outputs.set(ref, []); outputs.get(ref).push({ span, td });
@@ -74,9 +80,166 @@ function calculate() {
   if (!fresh) status('Live rates could not be verified. Cost totals are hidden until refresh succeeds.', true);
   else if (conflict) status('Another admin changed the saved sheet. Export your draft if needed, then reload the saved sheet.', true);
   else if (missing) status(missing + ' packing rate(s) unavailable. Check each product’s Rajkot source; affected totals show —.', true);
-  else status('Rajkot wholesale rates are linked. Yellow Maruti inputs update the related packing rates automatically.');
+  else status('Rajkot wholesale rates are up to date.');
   updateButtons();
 }
+function lockButton(scope, group, label) {
+  const locked = isLocked(sheet, scope, group);
+  const button = node('button', 'lock-button');
+  button.type = 'button';
+  button.setAttribute('aria-pressed', String(locked));
+  button.setAttribute('aria-label', (locked ? 'Unlock ' : 'Lock ') + label);
+  button.title = (locked ? 'Unlock ' : 'Lock ') + label;
+  button.append(node('i', locked ? 'padlock closed' : 'padlock'));
+  button.onclick = () => {
+    setLock(sheet, scope, group, !isLocked(sheet, scope, group));
+    dirty = true;
+    render();
+  };
+  return button;
+}
+
+function allLocked() {
+  return isLocked(sheet, 'sharedFreight', 'H') && sheet.sections.every(section =>
+    editGroups.every(group => isLocked(sheet, section.id, group)));
+}
+$('allLocks').onclick = () => {
+  if (!sheet) return;
+  const value = !allLocked();
+  for (const section of sheet.sections) {
+    for (const group of editGroups) setLock(sheet, section.id, group, value);
+  }
+  setLock(sheet, 'sharedFreight', 'H', value);
+  dirty = true;
+  render();
+};
+$('freightLock').onclick = () => {
+  setLock(sheet, 'sharedFreight', 'H', !isLocked(sheet, 'sharedFreight', 'H'));
+  dirty = true;
+  render();
+};
+
+let packingSectionId = null;
+let packingRevision = null;
+function updateBaseMode() {
+  const linked = Boolean($('marutiBase').value);
+  $('manualRate').hidden = linked;
+  $('factorField').hidden = $('offsetField').hidden = !linked;
+  $('packingForm').elements.maruti.required = !linked;
+}
+function updatePackingQuote() {
+  const section = sheet?.sections.find(s => s.id === packingSectionId);
+  if (!section) return;
+  const name = $('newPacking').value.trim();
+  if (!name) { $('packingRate').textContent = 'Choose a Rajkot packing or enter a new packing name.'; return; }
+  try {
+    const quote = savedWholesale(products, fresh ? rates : [], section.productId, name);
+    $('packingRate').textContent = 'Rajkot wholesale · ₹' + quote.fixed(2);
+  } catch (error) {
+    $('packingRate').textContent = error.message + '. The wholesale cell will show — until a matching rate is saved.';
+  }
+}
+function openPacking(id) {
+  const section = sheet.sections.find(s => s.id === id);
+  if (!section || !fresh || isLocked(sheet, id, 'packing')) return;
+  packingSectionId = id;
+  packingRevision = updatedAt;
+  $('packingForm').reset();
+  $('packingOil').textContent = section.name;
+  $('packingError').textContent = '';
+  $('packingChoices').replaceChildren(...availablePackings(section, rates).map(p => new Option(p, p)));
+  $('marutiBase').replaceChildren(new Option('Enter outlet rate', ''));
+  for (const row of section.rows) {
+    const ref = 'M' + row.row;
+    if (sheet.cells[ref].kind === 'input') $('marutiBase').append(new Option('Link to ' + row.packing, ref));
+  }
+  updateBaseMode();
+  updatePackingQuote();
+  $('packingDialog').showModal();
+  $('newPacking').focus();
+}
+$('marutiBase').onchange = updateBaseMode;
+$('newPacking').oninput = updatePackingQuote;
+$('cancelPacking').onclick = () => $('packingDialog').close();
+$('packingDialog').onclose = () => { packingSectionId = null; };
+$('packingForm').onsubmit = event => {
+  event.preventDefault();
+  if (!sheet || !packingSectionId || !fresh || conflict || saving) {
+    $('packingError').textContent = 'Refresh the saved rates before adding packing.';
+    return;
+  }
+  if (packingRevision !== updatedAt) {
+    $('packingError').textContent = 'The saved sheet changed. Close this form and reopen Add packing.';
+    return;
+  }
+  const fields = Object.fromEntries(new FormData(event.target));
+  try {
+    sheet = addCostPacking(sheet, packingSectionId, { ...fields, packing: $('newPacking').value,
+      base: $('marutiBase').value, round: event.target.elements.round.checked });
+    dirty = true;
+    $('packingDialog').close();
+    render();
+  } catch (error) { $('packingError').textContent = error.message; }
+};
+
+// Captured pointers support both mouse and touch. Keyboard users move the same stable row ID.
+function packingHandle(section, row, tr) {
+  const handle = node('button', 'grip', '⠿');
+  handle.type = 'button';
+  handle.dataset.moveRow = row.row;
+  handle.disabled = isLocked(sheet, section.id, 'packing');
+  handle.title = 'Drag to reorder, or use the arrow keys';
+  handle.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown');
+  handle.setAttribute('aria-label', 'Move ' + section.name + ' ' + row.packing);
+  let target = null;
+  function clear() {
+    target?.classList.remove('drop-target');
+    target = null;
+    tr.classList.remove('dragging');
+  }
+  function move(to) {
+    if (!sheet || !movePacking(sheet, section.id, row.row, to)) return;
+    dirty = true;
+    render();
+    $('sections').querySelector('[data-move-row="' + row.row + '"]')?.focus({ preventScroll: true });
+  }
+  function markTarget(event) {
+    const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest('tr[data-row]');
+    target?.classList.remove('drop-target');
+    target = hit?.parentElement === tr.parentElement && hit !== tr ? hit : null;
+    target?.classList.add('drop-target');
+  }
+  handle.onpointerdown = event => {
+    if (handle.disabled || event.button !== 0 || !event.isPrimary) return;
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    tr.classList.add('dragging');
+  };
+  handle.onpointermove = event => {
+    if (!handle.hasPointerCapture(event.pointerId)) return;
+    if (event.clientY < 55) window.scrollBy(0, -16);
+    else if (event.clientY > window.innerHeight - 55) window.scrollBy(0, 16);
+    markTarget(event);
+  };
+  handle.onpointerup = event => {
+    if (!handle.hasPointerCapture(event.pointerId)) return;
+    markTarget(event);
+    const to = Number(target?.dataset.row);
+    clear();
+    if (to) move(to);
+  };
+  handle.onlostpointercapture = handle.onpointercancel = clear;
+  handle.onkeydown = event => {
+    if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    const current = sheet.sections.find(s => s.id === section.id);
+    const position = current.rows.findIndex(r => r.row === row.row);
+    const other = current.rows[position + (event.key === 'ArrowUp' ? -1 : 1)];
+    if (other) move(other.row);
+  };
+  return handle;
+}
+
 function applyFilter() {
   for (const element of $('sections').children) element.hidden = $('filter').value !== 'all' && element.dataset.section !== $('filter').value;
 }
@@ -84,32 +247,57 @@ function render() {
   outputs.clear(); $('sections').replaceChildren(); $('freightInputs').replaceChildren();
   $('empty').hidden = Boolean(sheet); $('sheet').hidden = !sheet;
   if (!sheet) { updateButtons(); return; }
+  $('allLocks').textContent = allLocked() ? 'Unlock all' : 'Lock all';
+  $('freightLock').textContent = isLocked(sheet, 'sharedFreight', 'H') ? 'Unlock freight' : 'Lock freight';
   const selected = $('filter').value;
   $('filter').replaceChildren(new Option('All products', 'all'));
   for (const [ref, label] of Object.entries(freightLabels)) {
     if (sheet.cells[ref]?.kind !== 'input') continue;
-    const wrap = node('label', '', label); wrap.append(input(ref, label + ' freight')); $('freightInputs').append(wrap);
+    const wrap = node('label', '', label); wrap.append(input(ref, label + ' freight', 'sharedFreight')); $('freightInputs').append(wrap);
   }
-  sheet.sections.forEach((section, index) => {
+  sheet.sections.forEach(section => {
     $('filter').append(new Option(section.name, section.id));
     const block = node('section', 'oil-section'); block.dataset.section = section.id;
-    const heading = node('div', 'oil-heading'), title = node('div', 'oil-title'), titleText = node('div');
-    titleText.append(node('h2', '', section.name), node('small', '', section.rows.length + ' packings · Maruti Trading'));
-    title.append(node('span', 'oil-number', String(index + 1).padStart(2, '0')), titleText);
-    const sourceLabel = node('label', 'source-label', 'RAJKOT SOURCE'), select = node('select'); select.dataset.sectionSource = section.id;
+    const heading = node('div', 'oil-heading');
+    heading.append(node('h2', '', section.name));
+    block.append(heading);
+    const controls = node('div', 'oil-controls');
+    const add = node('button', 'add-pack', '+ Add packing');
+    add.type = 'button';
+    add.disabled = isLocked(sheet, section.id, 'packing');
+    add.onclick = () => openPacking(section.id);
+    const group = node('div', 'source-controls');
+    const sourceLabel = node('label', 'source-label', 'Rajkot source'), select = node('select');
+    select.dataset.sectionSource = section.id;
+    select.disabled = isLocked(sheet, section.id, 'source');
     select.setAttribute('aria-label', section.name + ' Rajkot source'); select.append(new Option('Select Rajkot product', ''));
     for (const p of products) select.append(new Option(p.name, p.id));
     if (section.productId && !products.some(p => p.id === section.productId)) select.append(new Option('Source unavailable — choose a product', section.productId));
-    select.value = section.productId || ''; sourceLabel.append(select); heading.append(title, sourceLabel); block.append(heading);
+    select.value = section.productId || ''; sourceLabel.append(select); group.append(sourceLabel, lockButton(section.id, 'source', section.name + ' Rajkot source'));
+    controls.append(group, add); block.append(controls);
     const scroll = node('div', 'table-scroll'); scroll.tabIndex = 0; scroll.setAttribute('aria-label', section.name + ' cost table');
     const table = node('table'), cols = node('colgroup'); cols.append(node('col', 'pack'));
     for (let i = 1; i < 10; i++) cols.append(node('col', i === 9 || i === 8 ? 'wide' : ''));
     table.append(cols); const head = table.createTHead().insertRow();
-    labels.forEach(text => { const th = node('th', '', text); th.scope = 'col'; head.append(th); });
+    const columns = ['packing', ...'EFGHIJKLM'];
+    labels.forEach((text, index) => {
+      const column = columns[index];
+      const th = node('th', column === 'E' ? 'wholesale-head' : '');
+      th.scope = 'col';
+      th.append(node('span', 'col-name', text));
+      const editable = column === 'packing' || section.rows.some(row => sheet.cells[column + row.row]?.kind === 'input');
+      if (editable) th.append(lockButton(section.id, column, section.name + ' ' + text));
+      if (column === 'E') th.append(node('small', 'linked-caption', 'RAJKOT LINK'));
+      head.append(th);
+    });
     const body = table.createTBody();
     for (const row of section.rows) {
-      const tr = body.insertRow(); tr.append(node('td', '', row.packing));
-      for (const col of 'EFGHIJKLM') tr.append(cellView(col + row.row, section.name + ' ' + row.packing + ' ' + labels['EFGHIJKLM'.indexOf(col) + 1], col === 'L' ? 'final' : col === 'M' ? 'maruti' : ''));
+      const tr = body.insertRow();
+      tr.dataset.row = row.row;
+      const pack = node('td', 'pack-cell');
+      pack.append(packingHandle(section, row, tr), node('span', '', row.packing));
+      tr.append(pack);
+      for (const col of 'EFGHIJKLM') tr.append(cellView(col + row.row, section.name + ' ' + row.packing + ' ' + labels['EFGHIJKLM'.indexOf(col) + 1], section.id, col === 'E' ? 'wholesale' : col === 'L' ? 'final' : col === 'M' ? 'maruti' : ''));
     }
     scroll.append(table); block.append(scroll);
     if (section.note) block.append(node('div', 'formula-note', section.note));
@@ -117,13 +305,17 @@ function render() {
     if (oldRows.length) {
       const details = node('details', 'history'); details.append(node('summary', '', 'Old system comparison · from Excel'));
       const oldScroll = node('div', 'table-scroll'), oldTable = node('table'), oldHead = oldTable.createTHead().insertRow();
-      ['Packing', 'Old system rate', 'Current Maruti rate', 'Difference'].forEach(t => oldHead.append(node('th', '', t)));
+      ['Packing', 'Old system rate', 'Current Maruti rate', 'Difference'].forEach((t, i) => {
+        const th = node('th', '', t);
+        if (i === 1) th.append(lockButton(section.id, 'O', section.name + ' old system'));
+        oldHead.append(th);
+      });
       const oldBody = oldTable.createTBody();
       for (const row of oldRows) {
         const tr = oldBody.insertRow(); tr.append(node('td', '', row.packing));
         for (const col of ['O', 'M', 'R']) {
           const ref = col + row.row;
-          if (sheet.cells[ref]) tr.append(cellView(ref, section.name + ' ' + row.packing + ' ' + (col === 'O' ? 'old system' : 'Maruti')));
+          if (sheet.cells[ref]) tr.append(cellView(ref, section.name + ' ' + row.packing + ' ' + (col === 'O' ? 'old system' : 'Maruti'), section.id));
           else tr.append(node('td', '', '—'));
         }
       }
@@ -173,14 +365,16 @@ async function refresh({ discard = false } = {}) {
 }
 $('workspace').addEventListener('input', event => {
   const ref = event.target.dataset.cell; if (!ref || !sheet || sheet.cells[ref]?.kind !== 'input') return;
+  const owner = ref.startsWith('T') ? 'sharedFreight' : sheet.sections.find(section => section.rows.some(row => row.row === Number(ref.slice(1))))?.id;
+  if (isLocked(sheet, owner, ref.startsWith('T') ? 'H' : ref[0])) return;
   sheet.cells[ref].value = event.target.value; dirty = true;
   // Keep any duplicate old-comparison inputs synchronized without moving focus.
   for (const other of $('workspace').querySelectorAll('input[data-cell]')) if (other !== event.target && other.dataset.cell === ref) other.value = event.target.value;
   calculate();
 });
 $('workspace').addEventListener('change', event => {
-  const id = event.target.dataset.sectionSource; if (!id || !sheet) return;
-  sheet.sections.find(s => s.id === id).productId = event.target.value || null; dirty = true; calculate();
+  const id = event.target.dataset.sectionSource; if (!id || !sheet || isLocked(sheet, id, 'source')) return;
+  sheet.sections.find(s => s.id === id).productId = event.target.value || null; dirty = true; render();
 });
 $('filter').onchange = applyFilter;
 $('refresh').onclick = () => refresh();

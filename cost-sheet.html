@@ -3,26 +3,49 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow"><title>Cost Sheet | Vishwas Refoils</title>
-  <link rel="icon" href="./logo.png"><link rel="stylesheet" href="./cost-sheet.css?v=20261205-1">
+  <link rel="icon" href="./logo.png"><link rel="stylesheet" href="./cost-sheet.css?v=20261205-layout2">
 </head>
 <body>
   <header class="topbar"><a class="brand" href="./admin.html"><span class="brand-mark">V</span><span>VISHWAS REFOILS<small>PRIVATE RATE ADMINISTRATION</small></span></a><nav><a href="./admin.html">Rate admin</a><a href="./customer-check.html">Rate check</a><button id="logout" hidden>Log out</button></nav></header>
   <main>
-    <section class="page-title"><div><p class="eyebrow">MARUTI TRADING · RAJKOT</p><h1>Cost Sheet</h1><p class="subtitle">Wholesale to outlet pricing, with every packing connected.</p></div><span class="private-badge">ADMIN ONLY</span></section>
+    <section class="page-title"><div><p class="eyebrow">MARUTI TRADING · RAJKOT</p><h1>Cost Sheet</h1></div></section>
     <div id="status" class="status" role="status" aria-live="polite">Checking secure admin access…</div>
     <section id="login" class="card empty" hidden><h2>Admin access required</h2><p>Use your existing rate-site admin login to open this sheet.</p><a class="button primary" href="./admin.html">Open admin login</a></section>
     <fieldset id="workspace" hidden>
       <div class="toolbar"><div><span id="saveState" class="save-state">Saved</span><span id="syncTime" class="muted"></span></div><div class="actions"><button id="refresh">Refresh rates</button><button id="reload">Reload saved sheet</button><button id="export">Export backup</button><label class="button">Import backup<input id="import" type="file" accept="application/json,.json" hidden></label><button id="save" class="primary" disabled>Save Cost Sheet</button></div></div>
       <section id="empty" class="card empty" hidden><h2>Your Cost Sheet is ready to set up</h2><p>Import the prepared Cost Sheet backup, then save it securely.</p></section>
       <div id="sheet" hidden>
-        <div class="overview"><div><span class="overview-label">WHOLESALE SOURCE</span><strong>Rajkot · saved rates</strong><small>Updates automatically when rates are saved</small></div><div><span class="overview-label">GST</span><strong>5%</strong><small>Calculated before discount and freight</small></div><div><span class="overview-label">MARUTI INPUTS</span><strong><i class="yellow-dot"></i> Yellow cells</strong><small>Other packing rates follow Excel formulas</small></div></div>
-        <details class="card freight"><summary>Freight settings <span class="muted">per pack</span></summary><div id="freightInputs" class="freight-inputs"></div><p class="muted">Corn freight starts at zero, matching the blank freight references in your Excel. Mustard has its own fixed freight inputs.</p></details>
-        <div class="sheet-controls"><label>SHOW PRODUCT<select id="filter"><option value="all">All products</option></select></label><p>All amounts in ₹ per pack. Calculated cells are read only.<br><span class="muted">Final totals use each packing's Excel rounding rule.</span></p></div>
+        <div class="sheet-controls">
+          <label class="picker">Product<select id="filter"><option value="all">All products</option></select></label>
+          <div class="legend"><span><i class="blue-dot"></i>Rajkot wholesale</span><span><i class="yellow-dot"></i>Maruti base rate</span><span>₹ per pack</span></div>
+          <button id="allLocks" type="button">Lock all</button>
+        </div>
+        <details class="card freight"><summary>Freight settings <span class="muted">per pack</span></summary><button id="freightLock" type="button">Lock freight</button><div id="freightInputs" class="freight-inputs"></div></details>
         <div id="sections"></div>
         <footer class="footnote">Cost rate = GST paid rate − Discount + Freight &nbsp; · &nbsp; Final total = Cost rate + Margin − Special discount</footer>
       </div>
     </fieldset>
   </main>
-  <script type="module" src="./cost-sheet.js?v=20261205-1"></script>
+  <dialog id="packingDialog" aria-labelledby="packingTitle">
+    <form id="packingForm">
+      <div class="dialog-heading"><div><p id="packingOil" class="eyebrow"></p><h2 id="packingTitle">Add packing</h2></div><button type="button" id="cancelPacking" aria-label="Close add packing">×</button></div>
+      <div class="form-grid">
+        <label class="full">Packing name<input id="newPacking" list="packingChoices" maxlength="60" required autocomplete="off" placeholder="Select or type a packing"><datalist id="packingChoices"></datalist></label>
+        <p class="full lookup" id="packingRate" role="status"></p>
+        <label>Discount ₹<input name="discount" type="text" inputmode="decimal" value="0" required></label>
+        <label>Freight ₹<input name="freight" type="text" inputmode="decimal" value="0" required></label>
+        <label>Margin ₹<input name="margin" type="text" inputmode="decimal" value="0" required></label>
+        <label>Special discount ₹<input name="special" type="text" inputmode="decimal" value="0" required></label>
+        <label class="full">Current Maruti rate<select id="marutiBase"></select></label>
+        <label class="full" id="manualRate">Outlet rate ₹<input name="maruti" type="text" inputmode="decimal" required></label>
+        <label id="factorField" hidden>Base × multiplier<input name="factor" type="text" inputmode="decimal" value="1"></label>
+        <label id="offsetField" hidden>Then add ₹ (+ or −)<input name="offset" type="text" inputmode="decimal" value="0"></label>
+        <label class="full check"><input name="round" type="checkbox"> Round final total to a whole rupee</label>
+      </div>
+      <div id="packingError" class="form-error" role="alert"></div>
+      <div class="dialog-actions"><button class="primary" type="submit">Add packing</button></div>
+    </form>
+  </dialog>
+  <script type="module" src="./cost-sheet.js?v=20261205-layout2"></script>
 </body>
 </html>
