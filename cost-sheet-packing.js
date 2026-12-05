@@ -1,9 +1,13 @@
-import { costPacking, Decimal, validateSheet } from './cost-sheet-core.js';
+import { costPacking, Decimal, validateSheet } from './cost-sheet-core.js?v=20261205-fx1';
 
-export const editGroups = ['packing', 'source', 'G', 'H', 'J', 'K', 'M', 'O'];
+export const editGroups = ['packing', 'source', ...'FGHIJKLMOR'];
 export function isLocked(sheet, scope, group) {
   const locks = sheet?.editLocks;
-  return !!locks && Object.hasOwn(locks, scope) && locks[scope]?.[group] === true;
+  if (!locks || !Object.hasOwn(locks, scope)) return false;
+  const state = locks[scope];
+  if (state && Object.hasOwn(state, group)) return state[group] === true;
+  // Previously saved Lock all settings also protect newly editable formula columns.
+  return ['F','I','L','R'].includes(group) && ['packing','source','G','H','J','K','M','O'].every(key => state?.[key] === true);
 }
 export function setLock(sheet, scope, group, value) {
   const locks = sheet.editLocks ?? {};

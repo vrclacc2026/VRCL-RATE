@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow"><title>Cost Sheet | Vishwas Refoils</title>
-  <link rel="icon" href="./logo.png"><link rel="stylesheet" href="./cost-sheet.css?v=20261205-layout2">
+  <link rel="icon" href="./logo.png"><link rel="stylesheet" href="./cost-sheet.css?v=20261205-fx1">
 </head>
 <body>
   <header class="topbar"><a class="brand" href="./admin.html"><span class="brand-mark">V</span><span>VISHWAS REFOILS<small>PRIVATE RATE ADMINISTRATION</small></span></a><nav><a href="./admin.html">Rate admin</a><a href="./customer-check.html">Rate check</a><button id="logout" hidden>Log out</button></nav></header>
@@ -21,8 +21,12 @@
           <button id="allLocks" type="button">Lock all</button>
         </div>
         <details class="card freight"><summary>Freight settings <span class="muted">per pack</span></summary><button id="freightLock" type="button">Lock freight</button><div id="freightInputs" class="freight-inputs"></div></details>
+        <div class="formula-bar" aria-label="Formula bar">
+          <div class="formula-line"><output id="cellAddress" aria-label="Selected cell">Cell</output><label for="formulaEntry" class="fx">ƒx</label><input id="formulaEntry" type="text" aria-label="Cell value or formula" placeholder="Select a rate or cost cell" autocomplete="off" spellcheck="false" maxlength="512" disabled><button id="applyFormula" type="button" disabled>Apply</button></div>
+          <div class="formula-meta"><span id="formulaMessage" role="status"></span><details><summary>Formula help</summary><p>Select a cell. Enter a value or start with <b>=</b>. Click another cell to insert its address. Press Enter to apply, then Save Cost Sheet.</p><p><code>=ROUND(E7*1.05,2)</code> &nbsp; <code>=SUM(J7:J10)</code> &nbsp; <code>=IF(L7&gt;M7,L7-M7,0)</code></p><p>Use + − * / ^, %, comparisons, SUM, AVERAGE, MIN, MAX, COUNT, ROUND, ROUNDUP, ROUNDDOWN, ABS and IF. Copy and paste a formula between cells to shift its references. Use $ to keep a row or column fixed.</p></details></div>
+        </div>
         <div id="sections"></div>
-        <footer class="footnote">Cost rate = GST paid rate − Discount + Freight &nbsp; · &nbsp; Final total = Cost rate + Margin − Special discount</footer>
+        <footer class="footnote">Default cost rate = GST paid rate − Discount + Freight &nbsp; · &nbsp; Default final total = Cost rate + Margin − Special discount</footer>
       </div>
     </fieldset>
   </main>
@@ -46,6 +50,6 @@
       <div class="dialog-actions"><button class="primary" type="submit">Add packing</button></div>
     </form>
   </dialog>
-  <script type="module" src="./cost-sheet.js?v=20261205-layout2"></script>
+  <script type="module" src="./cost-sheet.js?v=20261205-fx1"></script>
 </body>
 </html>

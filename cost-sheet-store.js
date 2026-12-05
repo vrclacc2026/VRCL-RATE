@@ -1,4 +1,4 @@
-import { COST_STATE_KEY, validateSheet } from './cost-sheet-core.js';
+import { COST_STATE_KEY, validateSheet } from './cost-sheet-core.js?v=20261205-fx1';
 
 export async function readCostSheet(client) {
   const { data, error } = await client.from('admin_state').select('key,value,updated_at')

@@ -135,3 +135,42 @@ dialog::backdrop { background: #152d24a3; }
   .source-label select { max-width: 175px; }
   col.pack { width: 165px; }
 }
+
+/* Product title bands span the full table. The stable product ID keeps its colour across reloads. */
+.oil-section { --band: #193f4e; --accent: #dfb462; }
+.oil-section[data-section="cotton"] { --band: #385344; --accent: #c9d89b; }
+.oil-section[data-section="groundnut"] { --band: #603c32; --accent: #e6b88c; }
+.oil-section[data-section="sunflower"] { --band: #624714; --accent: #f4ce74; }
+.oil-section[data-section="soya"] { --band: #354468; --accent: #becbf0; }
+.oil-section[data-section="mustard"] { --band: #5d383f; --accent: #eab7a9; }
+.oil-section[data-section="corn"] { --band: #3d3e60; --accent: #c9c9ed; }
+.oil-heading { background: var(--band); border: 0; border-bottom: 3px solid var(--accent); padding: 14px 20px; }
+.oil-heading::before, .oil-heading::after { background: var(--accent); max-width: 70px; opacity: .8; }
+.oil-heading h2 { color: #fff; font: 850 clamp(27px, 2.5vw, 39px)/1.12 Inter, "Segoe UI", Arial, sans-serif; letter-spacing: -.035em; }
+.cell-value { color: inherit; font-size: inherit; font-weight: inherit; min-height: 32px; width: 100%; padding: 4px 6px; border: 1px solid transparent; background: transparent; font-variant-numeric: tabular-nums; }
+.cell-value:hover { background: #ffffff85; border-color: #8aab9e; }
+.wholesale-box, .wholesale-box:hover { background: #ffeca8; border: 1px solid #ddb344; color: #61450e; font-weight: 800; box-shadow: inset 0 1px 0 #fff4cd; }
+.excel-column { display: block; font: 650 10px/1.3 "Segoe UI", Arial, sans-serif; opacity: .78; margin-bottom: 3px; }
+.row-address { display: block; color: #61776c; font-size: 10px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.formula-bar { position: sticky; z-index: 4; top: 0; margin: 0 0 14px; padding: 7px 10px 5px; background: #fbfcfa; border: 1px solid #b8cec2; border-radius: 8px; box-shadow: 0 2px 5px #244b3810; }
+.formula-line { display: grid; grid-template-columns: 58px 24px minmax(0,1fr) auto; gap: 7px; align-items: center; }
+.formula-line output { border: 1px solid #c6d8cd; border-radius: 5px; padding: 7px 3px; text-align: center; color: var(--forest); background: #ecf3ee; font-weight: 750; }
+.fx { text-align: center; color: var(--green); font: italic bold 21px Georgia,serif; }
+#formulaEntry { min-width: 0; font: 600 14px/1.3 Consolas, ui-monospace, monospace; }
+.formula-meta { display: flex; gap: 8px; align-items: start; justify-content: space-between; margin-top: 4px; color: var(--muted); font-size: 11px; }
+.formula-meta .error { color: #992e16; font-weight: 700; }
+.formula-meta details { margin-left: auto; max-width: 52em; }
+.formula-meta summary { text-align: right; }
+.formula-meta p { margin: 5px 0; line-height: 1.5; font-size: 12px; }
+.cell-selected, .cell-selected:focus { outline: 2px solid #0c6f51; outline-offset: -1px; }
+.freight-field { display: grid; justify-items: center; gap: 4px; font-size: 12px; font-weight: 700; }
+.freight-field .cell-value { width: 100px; background: #edf4ef; }
+@media(max-width:700px) {
+  .formula-line { grid-template-columns: 42px 19px minmax(0,1fr) auto; gap: 3px; }
+  .formula-bar { padding: 5px; }
+  .formula-line button { padding: 6px 8px; }
+  .formula-meta details[open] { max-height: 18vh; overflow: auto; }
+}
+.amount:disabled { pointer-events: none; }
+.linked-result { border-color: #bad1dd; background: #f0f7fb; color: #254853; }
+.final .linked-result { border-color: #a1c8ac; background: #f0f8ef; color: #104f39; }

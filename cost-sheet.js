@@ -1,8 +1,9 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase-config.js';
-import { calculateSheet, validateSheet, savedWholesale } from './cost-sheet-core.js';
-import { editGroups, isLocked, setLock, availablePackings, addCostPacking, movePacking } from './cost-sheet-packing.js';
-import { readCostSheet, saveCostSheet } from './cost-sheet-store.js';
+import { calculateSheet, validateSheet, editCostCell, savedWholesale } from './cost-sheet-core.js?v=20261205-fx1';
+import { editGroups, isLocked, setLock, availablePackings, addCostPacking, movePacking } from './cost-sheet-packing.js?v=20261205-fx1';
+import { createFormulaEditor } from './cost-sheet-editor.js';
+import { readCostSheet, saveCostSheet } from './cost-sheet-store.js?v=20261205-fx1';
 
 const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'vrcl-admin-auth' }
@@ -18,15 +19,31 @@ const clone = value => JSON.parse(JSON.stringify(value));
 const date = value => new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
 function node(tag, className, text) { const n = document.createElement(tag); if (className) n.className = className; if (text != null) n.textContent = text; return n; }
 function status(message, error = false) { $('status').textContent = message; $('status').classList.toggle('error', error); }
+function cellLockReason(ref) {
+  if (!sheet?.cells[ref]) return 'Select a cell.';
+  if (sheet.cells[ref].kind === 'source') return 'Linked to Rajkot wholesale. Use this address in any cost formula.';
+  const freight = ref.startsWith('T');
+  const scope = freight ? 'sharedFreight' : sheet.sections.find(s => s.rows.some(r => r.row === Number(ref.slice(1))))?.id;
+  return isLocked(sheet,scope,freight ? 'H' : ref[0]) ? 'This column is locked.' : '';
+}
+const editor = createFormulaEditor({ get:$, cell:ref=>sheet?.cells[ref], reason:cellLockReason, notify:updateButtons,
+  write(ref,text) {
+    if (!fresh || conflict || saving) throw new Error('Refresh the saved sheet before applying this edit.');
+    sheet = editCostCell(sheet, ref, text, products, rates);
+    dirty = true;
+    render();
+  }
+});
 function updateButtons() {
-  $('save').disabled = !sheet || !dirty || conflict || saving || !fresh;
+  $('save').disabled = !sheet || !(dirty || editor.pending) || conflict || saving || !fresh;
   $('export').disabled = !sheet || saving;
-  $('saveState').textContent = conflict ? 'Saved sheet changed · reload needed' : dirty ? 'Unsaved changes' : 'All changes saved';
-  $('saveState').classList.toggle('dirty', dirty || conflict);
+  $('saveState').textContent = conflict ? 'Saved sheet changed · reload needed' : (dirty || editor.pending) ? 'Unsaved changes' : 'All changes saved';
+  $('saveState').classList.toggle('dirty', dirty || editor.pending || conflict);
   $('syncTime').textContent = updatedAt ? 'Saved ' + date(updatedAt) : 'Not saved yet';
 }
 function lock(message) {
   epoch++; userId = null; sheet = null; products = []; rates = []; dirty = false; conflict = false; fresh = false; updatedAt = null;
+  editor.reset();
   if ($('packingDialog').open) $('packingDialog').close();
   $('marutiBase').replaceChildren(); $('packingChoices').replaceChildren();
   $('packingForm').reset?.();
@@ -51,17 +68,24 @@ function input(ref, label, scope) {
   element.type = 'text';
   element.autocomplete = 'off';
   element.disabled = isLocked(sheet, scope, ref[0] === 'T' ? 'H' : ref[0]);
-  element.inputMode = 'decimal'; element.value = cell.value; element.dataset.cell = ref;
+  element.dataset.address = ref; element.inputMode = 'decimal'; element.value = cell.value; element.dataset.cell = ref;
   element.setAttribute('aria-label', label); element.title = label + ' · Excel ' + ref;
   return element;
 }
+function showCell(ref, label, scope, container) {
+  const cell = sheet.cells[ref];
+  container.dataset.pickAddress = ref;
+  if (cell.kind === 'input') { container.append(input(ref,label,scope)); return; }
+  const span = node('button', 'cell-value' + (cell.kind === 'source' ? ' wholesale-box' : ''), '—');
+  span.type = 'button'; span.dataset.address = ref;
+  span.setAttribute('aria-label', label + ' · ' + ref);
+  container.append(span);
+  if (!outputs.has(ref)) outputs.set(ref, []);
+  outputs.get(ref).push({span,td:container});
+}
 function cellView(ref, label, scope, extraClass = '') {
-  const td = node('td', extraClass), cell = sheet.cells[ref];
-  if (cell?.kind === 'input') td.append(input(ref, label, scope));
-  else {
-    const span = node('span', '', '—'); td.append(span);
-    if (!outputs.has(ref)) outputs.set(ref, []); outputs.get(ref).push({ span, td });
-  }
+  const td = node('td', extraClass);
+  showCell(ref,label,scope,td);
   return td;
 }
 function calculate() {
@@ -73,6 +97,7 @@ function calculate() {
     if (ref.startsWith('E') && error) missing++;
     for (const { span, td } of items) {
       span.textContent = error ? '—' : result.values.get(ref)?.fixed(2) ?? '—';
+      span.classList.toggle('linked-result',cell.kind === 'formula' && result.wholesaleLinked.has(ref));
       td.classList.toggle('cell-error', Boolean(error));
       td.title = error || (cell?.kind === 'formula' ? 'Excel ' + ref + ': ' + cell.formula : 'Saved Rajkot wholesale rate');
     }
@@ -80,7 +105,10 @@ function calculate() {
   if (!fresh) status('Live rates could not be verified. Cost totals are hidden until refresh succeeds.', true);
   else if (conflict) status('Another admin changed the saved sheet. Export your draft if needed, then reload the saved sheet.', true);
   else if (missing) status(missing + ' packing rate(s) unavailable. Check each product’s Rajkot source; affected totals show —.', true);
-  else status('Rajkot wholesale rates are up to date.');
+  else if (result.errors.size) {
+    const [ref,reason] = result.errors.entries().next().value;
+    status('Check ' + ref + ' · ' + reason,true);
+  } else status('Rajkot wholesale rates are up to date.');
   updateButtons();
 }
 function lockButton(scope, group, label) {
@@ -92,6 +120,7 @@ function lockButton(scope, group, label) {
   button.title = (locked ? 'Unlock ' : 'Lock ') + label;
   button.append(node('i', locked ? 'padlock closed' : 'padlock'));
   button.onclick = () => {
+    if (!editor.submit()) return;
     setLock(sheet, scope, group, !isLocked(sheet, scope, group));
     dirty = true;
     render();
@@ -104,7 +133,7 @@ function allLocked() {
     editGroups.every(group => isLocked(sheet, section.id, group)));
 }
 $('allLocks').onclick = () => {
-  if (!sheet) return;
+  if (!sheet || !editor.submit()) return;
   const value = !allLocked();
   for (const section of sheet.sections) {
     for (const group of editGroups) setLock(sheet, section.id, group, value);
@@ -114,6 +143,7 @@ $('allLocks').onclick = () => {
   render();
 };
 $('freightLock').onclick = () => {
+  if (!editor.submit()) return;
   setLock(sheet, 'sharedFreight', 'H', !isLocked(sheet, 'sharedFreight', 'H'));
   dirty = true;
   render();
@@ -244,16 +274,19 @@ function applyFilter() {
   for (const element of $('sections').children) element.hidden = $('filter').value !== 'all' && element.dataset.section !== $('filter').value;
 }
 function render() {
+  const view = new Map(Array.from($('sections').children, block => [block.dataset.section,{
+    scroll:block.querySelector?.('.table-scroll')?.scrollLeft || 0, history:block.querySelector?.('.history')?.open
+  }]));
   outputs.clear(); $('sections').replaceChildren(); $('freightInputs').replaceChildren();
   $('empty').hidden = Boolean(sheet); $('sheet').hidden = !sheet;
-  if (!sheet) { updateButtons(); return; }
+  if (!sheet) { editor.reset(); updateButtons(); return; }
   $('allLocks').textContent = allLocked() ? 'Unlock all' : 'Lock all';
   $('freightLock').textContent = isLocked(sheet, 'sharedFreight', 'H') ? 'Unlock freight' : 'Lock freight';
   const selected = $('filter').value;
   $('filter').replaceChildren(new Option('All products', 'all'));
   for (const [ref, label] of Object.entries(freightLabels)) {
-    if (sheet.cells[ref]?.kind !== 'input') continue;
-    const wrap = node('label', '', label); wrap.append(input(ref, label + ' freight', 'sharedFreight')); $('freightInputs').append(wrap);
+    if (!sheet.cells[ref]) continue;
+    const wrap = node('div','freight-field'); wrap.append(node('span','',label + ' · ' + ref)); showCell(ref, label + ' freight', 'sharedFreight',wrap); $('freightInputs').append(wrap);
   }
   sheet.sections.forEach(section => {
     $('filter').append(new Option(section.name, section.id));
@@ -284,8 +317,8 @@ function render() {
       const column = columns[index];
       const th = node('th', column === 'E' ? 'wholesale-head' : '');
       th.scope = 'col';
-      th.append(node('span', 'col-name', text));
-      const editable = column === 'packing' || section.rows.some(row => sheet.cells[column + row.row]?.kind === 'input');
+      th.append(node('span','excel-column',index ? column : 'D'),node('span', 'col-name', text));
+      const editable = column !== 'E';
       if (editable) th.append(lockButton(section.id, column, section.name + ' ' + text));
       if (column === 'E') th.append(node('small', 'linked-caption', 'RAJKOT LINK'));
       head.append(th);
@@ -295,7 +328,7 @@ function render() {
       const tr = body.insertRow();
       tr.dataset.row = row.row;
       const pack = node('td', 'pack-cell');
-      pack.append(packingHandle(section, row, tr), node('span', '', row.packing));
+      pack.append(packingHandle(section, row, tr), node('span','row-address',String(row.row)), node('span', '', row.packing));
       tr.append(pack);
       for (const col of 'EFGHIJKLM') tr.append(cellView(col + row.row, section.name + ' ' + row.packing + ' ' + labels['EFGHIJKLM'.indexOf(col) + 1], section.id, col === 'E' ? 'wholesale' : col === 'L' ? 'final' : col === 'M' ? 'maruti' : ''));
     }
@@ -306,8 +339,9 @@ function render() {
       const details = node('details', 'history'); details.append(node('summary', '', 'Old system comparison · from Excel'));
       const oldScroll = node('div', 'table-scroll'), oldTable = node('table'), oldHead = oldTable.createTHead().insertRow();
       ['Packing', 'Old system rate', 'Current Maruti rate', 'Difference'].forEach((t, i) => {
-        const th = node('th', '', t);
-        if (i === 1) th.append(lockButton(section.id, 'O', section.name + ' old system'));
+        const col = ['D','O','M','R'][i];
+        const th = node('th'); th.append(node('span','excel-column',col),node('span','col-name',t));
+        if (i) th.append(lockButton(section.id,col,section.name + ' ' + t));
         oldHead.append(th);
       });
       const oldBody = oldTable.createTBody();
@@ -322,9 +356,15 @@ function render() {
       oldScroll.append(oldTable); details.append(oldScroll); block.append(details);
     }
     $('sections').append(block);
+    const previous = view.get(section.id);
+    if (previous) {
+      scroll.scrollLeft = previous.scroll;
+      const details = block.querySelector?.('.history');
+      if (details) details.open = !!previous.history;
+    }
   });
   $('filter').value = sheet.sections.some(s => s.id === selected) ? selected : 'all';
-  applyFilter(); calculate();
+  applyFilter(); editor.redraw(); calculate();
 }
 function queueRefresh() { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => refresh(), 400); }
 function subscribe() {
@@ -350,7 +390,8 @@ async function refresh({ discard = false } = {}) {
     const productsChanged = JSON.stringify(products) !== JSON.stringify(productResult.data);
     products = productResult.data; rates = rateResult.data; fresh = true;
     let redraw = productsChanged || !sheet || discard;
-    if (discard || !dirty) {
+    if (discard || !(dirty || editor.pending)) {
+      if (discard) editor.reset();
       if (updatedAt !== stored?.updated_at || !sheet || discard) { sheet = stored ? clone(stored.value) : null; redraw = true; }
       updatedAt = stored?.updated_at ?? null; dirty = false; conflict = false;
     } else if (updatedAt !== (stored?.updated_at ?? null)) conflict = true;
@@ -367,7 +408,10 @@ $('workspace').addEventListener('input', event => {
   const ref = event.target.dataset.cell; if (!ref || !sheet || sheet.cells[ref]?.kind !== 'input') return;
   const owner = ref.startsWith('T') ? 'sharedFreight' : sheet.sections.find(section => section.rows.some(row => row.row === Number(ref.slice(1))))?.id;
   if (isLocked(sheet, owner, ref.startsWith('T') ? 'H' : ref[0])) return;
-  sheet.cells[ref].value = event.target.value; dirty = true;
+  if (event.target.value.trimStart().startsWith('=')) {
+    const draft=event.target.value; event.target.value=sheet.cells[ref].value; editor.start(ref,draft); return;
+  }
+  sheet.cells[ref].value = event.target.value; dirty = true; editor.sync();
   // Keep any duplicate old-comparison inputs synchronized without moving focus.
   for (const other of $('workspace').querySelectorAll('input[data-cell]')) if (other !== event.target && other.dataset.cell === ref) other.value = event.target.value;
   calculate();
@@ -378,9 +422,9 @@ $('workspace').addEventListener('change', event => {
 });
 $('filter').onchange = applyFilter;
 $('refresh').onclick = () => refresh();
-$('reload').onclick = () => { if (!dirty || window.confirm('Discard unsaved Cost Sheet changes and reload the saved version?')) refresh({ discard: true }); };
+$('reload').onclick = () => { if (!(dirty || editor.pending) || window.confirm('Discard unsaved Cost Sheet changes and reload the saved version?')) refresh({ discard: true }); };
 $('save').onclick = async () => {
-  if (!sheet || !dirty || conflict || saving || busy) return;
+  if (!sheet || conflict || saving || busy || !fresh || !editor.submit() || !dirty) return;
   const version = epoch;
   try {
     validateSheet(sheet);
@@ -388,12 +432,13 @@ $('save').onclick = async () => {
     saving = true; $('workspace').disabled = true; updateButtons();
     const saved = await saveCostSheet(client, clone(sheet), updatedAt, userId);
     if (version !== epoch) return;
-    updatedAt = saved.updated_at; sheet = clone(saved.value); dirty = false; conflict = false;
+    updatedAt = saved.updated_at; sheet = clone(saved.value); dirty = false; conflict = false; editor.sync();
     status('Cost Sheet saved. Maruti inputs and costing settings are now available on your other devices.');
   } catch (error) { if (version === epoch) status(error.message, true); }
   finally { saving = false; $('workspace').disabled = false; updateButtons(); }
 };
 $('export').onclick = async () => {
+  if (!editor.submit()) return;
   const version = epoch;
   if (!await requireAdmin() || version !== epoch || !sheet) return;
   const blob = new Blob([JSON.stringify({ type: 'vrcl-cost-sheet', exportedAt: new Date().toISOString(), sheet }, null, 2)], { type: 'application/json' });
@@ -410,12 +455,12 @@ $('import').onchange = async event => {
     if (version !== epoch) return;
     const imported = validateSheet(parsed.sheet ?? parsed);
     if (sheet && !window.confirm('Replace the current draft with this Cost Sheet backup? The cloud version changes only when you save.')) return;
-    sheet = clone(imported); dirty = true; render(); status('Backup loaded as a draft. Check the Rajkot source for each oil, then Save Cost Sheet.');
+    editor.reset(); sheet = clone(imported); dirty = true; render(); status('Backup loaded as a draft. Check the Rajkot source for each oil, then Save Cost Sheet.');
   } catch (error) { if (version === epoch) status('Import failed: ' + error.message, true); }
 };
-$('logout').onclick = async () => { if (dirty && !window.confirm('Log out and discard unsaved Cost Sheet changes?')) return; lock('Signed out.'); await client.auth.signOut(); };
+$('logout').onclick = async () => { if ((dirty || editor.pending) && !window.confirm('Log out and discard unsaved Cost Sheet changes?')) return; lock('Signed out.'); await client.auth.signOut(); };
 client.auth.onAuthStateChange(event => { if (event === 'SIGNED_OUT') lock('Signed out.'); else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') queueRefresh(); });
-window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
+window.addEventListener('beforeunload', event => { if (dirty || editor.pending) { event.preventDefault(); event.returnValue = ''; } });
 window.addEventListener('focus', queueRefresh);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) queueRefresh(); });
 setInterval(() => { if (!document.hidden) refresh(); }, 15000);

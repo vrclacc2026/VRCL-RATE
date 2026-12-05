@@ -1,65 +1,5 @@
-// Exact decimal arithmetic: no intermediate currency rounding or dynamic code evaluation.
-const abs = n => n < 0n ? -n : n;
-const gcd = (a, b) => b ? gcd(b, a % b) : abs(a);
-export class Decimal {
-  constructor(n, d = 1n) {
-    if (!d) throw new Error('Cannot divide by zero');
-    if (d < 0n) { n = -n; d = -d; }
-    const g = gcd(n, d); this.n = n / g; this.d = d / g;
-  }
-  static from(value) {
-    if (value instanceof Decimal) return value;
-    const s = String(value ?? '').trim();
-    if (!/^-?\d{1,15}(?:\.\d{1,12})?$/.test(s)) throw new Error('Enter a valid amount');
-    const [whole, fraction = ''] = s.split('.');
-    return new Decimal(BigInt(whole + fraction), 10n ** BigInt(fraction.length));
-  }
-  add(v) { v = Decimal.from(v); return new Decimal(this.n*v.d+v.n*this.d, this.d*v.d); }
-  sub(v) { v = Decimal.from(v); return new Decimal(this.n*v.d-v.n*this.d, this.d*v.d); }
-  mul(v) { v = Decimal.from(v); return new Decimal(this.n*v.n, this.d*v.d); }
-  div(v) { v = Decimal.from(v); return new Decimal(this.n*v.d, this.d*v.n); }
-  equals(v) { v = Decimal.from(v); return this.n === v.n && this.d === v.d; }
-  round(digits = 2) {
-    if (!Number.isInteger(digits) || digits < -6 || digits > 8) throw new Error('Invalid rounding');
-    const scale = 10n ** BigInt(Math.abs(digits));
-    const n = abs(this.n) * (digits >= 0 ? scale : 1n);
-    const d = this.d * (digits < 0 ? scale : 1n);
-    const rounded = (n / d + (n % d * 2n >= d ? 1n : 0n)) * (this.n < 0n ? -1n : 1n);
-    return digits >= 0 ? new Decimal(rounded, scale) : new Decimal(rounded * scale);
-  }
-  fixed(digits = 2) {
-    const r = this.round(digits), scale = 10n ** BigInt(digits);
-    const scaled = abs(r.n) * scale / r.d, s = scaled.toString().padStart(digits + 1, '0');
-    return (r.n < 0n ? '-' : '') + (digits ? s.slice(0, -digits) + '.' + s.slice(-digits) : s);
-  }
-}
-
-export function evaluateFormula(formula, resolve) {
-  if (typeof formula !== 'string' || !formula.startsWith('=') || formula.length > 200) throw new Error('Invalid formula');
-  const source = formula.slice(1).replace(/\$/g, '').replace(/\s+/g, '').toUpperCase();
-  const tokens = source.match(/ROUND|[A-Z]{1,2}[1-9]\d{0,2}|\d+(?:\.\d+)?|[()+*/,\-]/g) || [];
-  if (tokens.join('') !== source) throw new Error('Unsupported formula');
-  let index = 0, depth = 0;
-  function atom() {
-    if (++depth > 30) throw new Error('Formula too complex');
-    let token = tokens[index++], result;
-    if (token === '+' || token === '-') result = atom().mul(token === '-' ? '-1' : '1');
-    else if (token === '(') { result = sum(); if (tokens[index++] !== ')') throw new Error('Missing bracket'); }
-    else if (token === 'ROUND') {
-      if (tokens[index++] !== '(') throw new Error('Invalid ROUND');
-      const value = sum();
-      if (tokens[index++] !== ',') throw new Error('Invalid ROUND');
-      const digits = sum();
-      if (tokens[index++] !== ')' || digits.d !== 1n) throw new Error('Invalid ROUND');
-      result = value.round(Number(digits.n));
-    } else if (/^[A-Z]{1,2}[1-9]\d{0,2}$/.test(token || '')) result = resolve(token);
-    else result = Decimal.from(token);
-    depth--; return result;
-  }
-  function product() { let v = atom(); while (['*','/'].includes(tokens[index])) { const op = tokens[index++], b = atom(); v = op === '*' ? v.mul(b) : v.div(b); } return v; }
-  function sum() { let v = product(); while (['+','-'].includes(tokens[index])) { const op = tokens[index++], b = product(); v = op === '+' ? v.add(b) : v.sub(b); } return v; }
-  const value = sum(); if (index !== tokens.length) throw new Error('Invalid formula'); return value;
-}
+import { Decimal, evaluateFormula, parseFormula } from './cost-sheet-excel.js';
+export { Decimal, evaluateFormula } from './cost-sheet-excel.js';
 
 export function costPacking(value) {
   return String(value ?? '').trim().toUpperCase().replace(/[._–—-]+/g, ' ')
@@ -103,15 +43,50 @@ export function validateSheet(sheet) {
   for (const [ref, cell] of Object.entries(sheet.cells)) {
     if (!/^[A-Z]{1,2}[1-9]\d{0,2}$/.test(ref) || !cell || typeof cell !== 'object') throw new Error('Invalid cell');
     if (cell.kind === 'input') { const value = Decimal.from(cell.value); if (value.n < 0n || value.n > 1000000000n * value.d) throw new Error('Amount out of range'); }
-    else if (cell.kind === 'formula') evaluateFormula(cell.formula, () => Decimal.from('1'));
+    else if (cell.kind === 'formula') parseFormula(cell.formula);
     else if (cell.kind === 'source') { if (!ids.has(cell.section) || typeof cell.packing !== 'string' || cell.packing.length > 60) throw new Error('Invalid rate link'); }
     else throw new Error('Unsupported cell');
   }
+  const checked = new Set(), checking = new Set();
+  function check(ref) {
+    if (checked.has(ref)) return;
+    if (checking.has(ref)) throw new Error('Circular reference at ' + ref);
+    if (checking.size > 100) throw new Error('Too many dependent formulas');
+    const cell = sheet.cells[ref];
+    if (!cell) throw new Error('Unknown cell ' + ref);
+    if (cell.kind === 'formula') {
+      checking.add(ref);
+      const parsed = parseFormula(cell.formula);
+      for (const key of parsed.refs) check(key);
+      for (const range of parsed.ranges) for (const key of range) if (Object.hasOwn(sheet.cells,key)) check(key);
+      checking.delete(ref);
+    }
+    checked.add(ref);
+  }
+  for (const key of Object.keys(sheet.cells)) check(key);
   return sheet;
 }
 
+export function editCostCell(sheet, ref, text, products, rates) {
+  const original = sheet.cells[ref];
+  if (!original || original.kind === 'source') throw new Error('Wholesale rates come from the Rajkot rate page.');
+  const value = String(text).trim();
+  const cell = value.startsWith('=') ? { kind:'formula', formula:value } : { kind:'input', value };
+  const next = { ...sheet, cells:{ ...sheet.cells, [ref]:cell } };
+  validateSheet(next);
+  if (cell.kind === 'formula') {
+    const error = calculateSheet(next,products,rates).errors.get(ref);
+    if (error && !/Rajkot|saved rates/i.test(error)) throw new Error(error);
+  }
+  return next;
+}
+
 export function calculateSheet(sheet, products = [], rates = []) {
-  const values = new Map(), errors = new Map(), visiting = new Set();
+  const values = new Map(), errors = new Map(), visiting = new Set(), wholesaleLinked = new Set();
+  function dependency(owner, ref) {
+    try { return get(ref); }
+    finally { if (wholesaleLinked.has(ref)) wholesaleLinked.add(owner); }
+  }
   function get(ref) {
     if (values.has(ref)) return values.get(ref);
     if (errors.has(ref)) throw new Error(errors.get(ref));
@@ -120,8 +95,11 @@ export function calculateSheet(sheet, products = [], rates = []) {
     try {
       const cell = sheet.cells[ref]; if (!cell) throw new Error('Missing cell ' + ref);
       let value;
-      if (cell.kind === 'source') value = savedWholesale(products, rates, sheet.sections.find(s => s.id === cell.section)?.productId, cell.packing);
-      else if (cell.kind === 'formula') value = evaluateFormula(cell.formula, get);
+      if (cell.kind === 'source') {
+        wholesaleLinked.add(ref);
+        value = savedWholesale(products, rates, sheet.sections.find(s => s.id === cell.section)?.productId, cell.packing);
+      }
+      else if (cell.kind === 'formula') value = evaluateFormula(cell.formula, key => dependency(ref,key), key => Object.hasOwn(sheet.cells, key));
       else if (cell.kind === 'input') value = Decimal.from(cell.value);
       else throw new Error('Invalid cell');
       values.set(ref, value); return value;
@@ -129,5 +107,5 @@ export function calculateSheet(sheet, products = [], rates = []) {
     finally { visiting.delete(ref); }
   }
   for (const ref of Object.keys(sheet.cells)) { try { get(ref); } catch { /* Display a clear error on affected cells only. */ } }
-  return { values, errors };
+  return { values, errors, wholesaleLinked };
 }
