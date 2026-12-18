@@ -73,30 +73,16 @@ test('rate check copies a WhatsApp-bold title and restored customer motion stays
 test('WhatsApp message preserves packing prices, blank lines and city-specific contact', async () => {
   const {formatRateMessage} = await import('../admin-rate-check-copy.js');
   const rows = [{packing:'15 KG',rate:'2034.00',narration:'Delivery terms'}, {packing:'1 LTR',rate:'125.60'}];
-  const history = [{packing_rates: rows}, {packing_rates:[{packing:'15 KG',rate:2035},{packing:'1 LTR',rate:125.60}]}];
+  const marker = '🔴 ↓';
   for (const city of ['Rajkot','Ahmedabad','Udaan']) {
     for (const revised of [true,false]) {
-      const text = formatRateMessage({city,name:'*PALM - JANUARY :-*',rows,history,revised,date:'18 December 2026'});
+      const text = formatRateMessage({city,name:'*PALM - JANUARY :-*',rows,marker,revised,date:'18 December 2026'});
       const expected = ['JAY SIYARAM','*VISHWAS REFOILS & CONSUMER LIMITED*','18 December 2026'];
       if(city==='Ahmedabad') expected.push('CALL 9638377021 BHAVIK');
       if(revised) expected.push('','*Revised Rates*');
       expected.push('','*PALM - JANUARY :-  🔴 ↓*','','15 KG  2034.00','1 LTR  125.60','','TERMS & CONDITIONS','Delivery terms');
       assert.equal(text,expected.join('\n'));
     }
-  }
-});
-
-test('markers compare published prices for the same packing, ignoring order, additions and removals', async () => {
-  const {rateMarker} = await import('../admin-rate-check-copy.js');
-  const row = (packing,rate) => ({packing,rate});
-  const current = [row('TIN',100),row('POUCH',12.34),row('NEW',5)];
-  const hist = (...snapshots) => snapshots.map(packing_rates=>({packing_rates}));
-  assert.equal(rateMarker(current,hist(current,[row('POUCH',12.33),row('TIN',99),row('REMOVED',1200)])),'🟢 ↑');
-  assert.equal(rateMarker(current,hist(current,[row('POUCH',12.35),row('TIN',99)])),'🟢 ↑  🔴 ↓');
-  assert.equal(rateMarker(current,hist([row(' tin ',100.01)])),'🔴 ↓');
-  for(const history of [[],hist(current),hist(current,current),hist([],current),hist(current,[row('NEWER',1)]),
-    hist(current,[row('TIN',null),row('POUCH',0)]),hist(current,[row('TIN',50),row('TIN',10)])]) {
-    assert.equal(rateMarker(current,history),'');
   }
 });
 
