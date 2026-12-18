@@ -1,78 +1,105 @@
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const companyName = 'VISHWAS REFOILS & CONSUMER LIMITED';
+const defaultTerms = 'Rates are subject to change. Confirm latest rate before order.';
 
-const SUPABASE_URL='https://rdmgzkxroydsuantzbwn.supabase.co';
-const SUPABASE_ANON_KEY='sb_publishable_hQTkAf0vHJsw618Y2wrCOw_R-c24HHQ';
-const supabase=createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'vrcl-admin-auth'}});
-const companyName='VISHWAS REFOILS & CONSUMER LIMITED';
-
-// The decorative card pseudo-element sits over the top-right corner where COPY lives.
-// It must never receive pointer events. Keep the actual header/button above decoration.
-const hitStyle=document.createElement('style');
-hitStyle.id='vrclRateCheckCopyHitFix';
-hitStyle.textContent=`
-  .card::before,.card::after{pointer-events:none!important}
-  .card .head{position:relative!important;z-index:3!important}
-  .card .copy{position:relative!important;z-index:5!important;pointer-events:auto!important;cursor:pointer!important;user-select:none}
-  .card .copy:disabled{cursor:wait!important;opacity:.75}
-`;
-document.head.appendChild(hitStyle);
-
-function legacyCopy(text){
-  const ta=document.createElement('textarea');
-  ta.value=text;
-  ta.setAttribute('readonly','');
-  ta.style.position='fixed';
-  ta.style.left='-9999px';
-  ta.style.top='0';
-  document.body.appendChild(ta);
-  ta.focus();
-  ta.select();
-  let ok=false;
-  try{ok=document.execCommand('copy')}catch{}
-  ta.remove();
-  return ok;
+function comparableRates(rows) {
+  const amounts = new Map();
+  for (const row of rows || []) {
+    const name = String(row.packing ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
+    if (!name) continue;
+    const amount = Number(row.rate);
+    // A duplicate label or a missing quote cannot identify a price movement.
+    amounts.set(name, !amounts.has(name) && Number.isFinite(amount) && amount > 0 ? amount : null);
+  }
+  return amounts;
 }
 
-async function copyText(text){
-  if(navigator.clipboard?.writeText){
-    try{await navigator.clipboard.writeText(text);return true}catch{}
+function direction(current, previous) {
+  let up = false, down = false, compared = false;
+  for (const [name, amount] of current) {
+    const old = previous.get(name);
+    if (amount == null || old == null) continue;
+    compared = true;
+    if (amount > old) up = true;
+    if (amount < old) down = true;
   }
-  return legacyCopy(text);
+  return {compared, marker: [up && '🟢 ↑', down && '🔴 ↓'].filter(Boolean).join('  ')};
 }
 
-async function buildText(button){
-  const card=button.closest('.card');
-  if(!card)return'';
-  const productId=button.dataset.copy||'';
-  const city=document.querySelector('.city.active')?.dataset.c||'Rajkot';
-  const name=card.querySelector('.name')?.textContent?.trim()||'PRODUCT';
-  let rows=[];
-  let narration='Rates are subject to change. Confirm latest rate before order.';
-  if(productId){
-    const{data,error}=await supabase.from('rates').select('packing,rate,narration,sort_order').eq('city',city).eq('product_id',productId).order('sort_order');
-    if(!error&&data?.length){rows=data;narration=data[0]?.narration?.trim()||narration}
-  }
-  if(!rows.length){
-    rows=[...card.querySelectorAll('tbody tr')].map((tr,index)=>{const cells=tr.querySelectorAll('td');return{packing:cells[0]?.textContent?.trim()||'',rate:(cells[1]?.textContent||'').replace('₹','').trim(),sort_order:index+1}}).filter(r=>r.packing);
-  }
-  const date=new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'long',year:'numeric'});
-  return ['JAY SIYARAM',`*${companyName}*`,date,...(city==='Ahmedabad'?['CALL 9638377021 BHAVIK']:[]),'',`*${name}*`,...rows.map(r=>`${r.packing}  ${r.rate}`),'','TERMS & CONDITIONS',narration].join('\n');
+export function rateMarker(rows, history) {
+  const newest = history?.[0]?.packing_rates;
+  if (!Array.isArray(newest)) return '';
+  const current = comparableRates(rows), latest = comparableRates(newest);
+  const difference = direction(current, latest);
+  if (difference.marker || !difference.compared) return difference.marker;
+  // The history row written by Save All usually contains the current prices.
+  // Compare its still-quoted packings to the immediately preceding publication.
+  const previous = history?.[1]?.packing_rates;
+  if (!Array.isArray(previous)) return '';
+  const common = new Map([...current].filter(([name]) => latest.get(name) != null));
+  return direction(common, comparableRates(previous)).marker;
 }
 
-document.addEventListener('click',async event=>{
-  const button=event.target.closest('[data-copy]');
-  if(!button)return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-  const old=button.textContent;
-  button.disabled=true;
-  try{
-    const text=await buildText(button);
-    const ok=!!text&&await copyText(text);
-    button.textContent=ok?'COPIED ✓':'COPY FAILED';
-  }catch(error){
-    console.error('Rate check copy failed',error);
-    button.textContent='COPY FAILED';
+export function formatRateMessage({city, name, rows, history, revised, date}) {
+  const title = String(name).trim().replace(/^\*+|\*+$/g, '').trim();
+  const marker = rateMarker(rows, history);
+  const lines = ['JAY SIYARAM', '*' + companyName + '*', date];
+  if (city === 'Ahmedabad') lines.push('CALL 9638377021 BHAVIK');
+  if (revised) lines.push('', '*Revised Rates*');
+  lines.push('', '*' + title + (marker ? '  ' + marker : '') + '*', '');
+  for (const row of rows) lines.push(row.packing + '  ' + row.rate);
+  lines.push('', 'TERMS & CONDITIONS', rows[0]?.narration?.trim() || defaultTerms);
+  return lines.join('\n');
+}
+
+export async function readRateMessage(client, city, productId, revised) {
+  // Both embedded lists come from one database read, including during a same-day revision.
+  const {data, error} = await client.from('products')
+    .select('name,rates(packing,rate,narration,sort_order),rate_history(packing_rates:snapshot->rates)')
+    .eq('id', productId).eq('city', city).eq('active', true)
+    .eq('rates.city', city).eq('rate_history.city', city)
+    .order('sort_order', {referencedTable: 'rates'})
+    .order('changed_at', {referencedTable: 'rate_history', ascending: false})
+    .order('id', {referencedTable: 'rate_history', ascending: false})
+    .limit(2, {referencedTable: 'rate_history'}).maybeSingle();
+  if (error) throw error;
+  if (!data?.rates?.length) throw new Error('No saved rates for this product.');
+  const date = new Date().toLocaleDateString('en-GB', {
+    day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata'
+  });
+  return formatRateMessage({city, name:data.name, rows:data.rates, history:data.rate_history, revised, date});
+}
+
+async function copyText(text) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* Use selection-based copying when clipboard permission is unavailable. */ }
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.setAttribute('readonly', '');
+  field.style.position = 'fixed';
+  field.style.left = '-9999px';
+  document.body.appendChild(field);
+  try {
+    field.focus();
+    field.select();
+    return document.execCommand('copy');
+  } finally { field.remove(); }
+}
+
+export async function copyProductRate(button, client, city, revised) {
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    const text = await readRateMessage(client, city, button.dataset.copy, revised);
+    if (!button.isConnected) return;
+    if (!await copyText(text)) throw new Error('Clipboard unavailable.');
+    button.textContent = 'COPIED ✓';
+  } catch {
+    button.textContent = 'COPY FAILED';
+  } finally {
+    setTimeout(() => { button.textContent = 'COPY'; button.disabled = false; }, 1200);
   }
-  setTimeout(()=>{button.textContent=old;button.disabled=false},1200);
-},true);
+}

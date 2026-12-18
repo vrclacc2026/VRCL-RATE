@@ -5,7 +5,6 @@ export const SUPABASE_ANON_KEY = "sb_publishable_hQTkAf0vHJsw618Y2wrCOw_R-c24HHQ
 export const APP_NAME = "VRCL Wholesale Rate Portal";
 
 const isAdminPage = typeof window !== 'undefined' && /\/admin(?:\.html)?\/?$/.test(window.location.pathname);
-const isAdminRateCheck = typeof window !== 'undefined' && /\/customer-check(?:\.html)?\/?$/.test(window.location.pathname);
 
 try {
   const oldKey = "VISHWAS_RATE_ADMIN_META_V2";
@@ -32,10 +31,6 @@ if (isAdminPage) {
 
   await import('./loose-reference-control.js?v=20260916-loose-ref-control-v3');
   await import('./admin-products.js?v=20261029-udaan-percent-v4');
-}
-
-if (isAdminRateCheck) {
-  await import('./admin-rate-check-copy.js?v=20260916-copy-hit-fix-v4');
 }
 
 if (typeof window !== 'undefined' && /\/dashboard(?:\.html)?\/?$/.test(window.location.pathname)) {

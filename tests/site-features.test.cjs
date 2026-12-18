@@ -54,7 +54,9 @@ test('customer permission is selectable per city and enforced in database polici
 
 test('rate check copies a WhatsApp-bold title and restored customer motion stays sharp and accessible', () => {
   const check = read('customer-check.html'), css = read('customer.css') + read('customer-restored.css');
-  assert.match(check, /date,\.\.\.\(city==='Ahmedabad'\?\['CALL 9638377021 BHAVIK'\]:\[\]\),'',`\*\$\{p\.name\}\*`/);
+  assert.match(check, /type="checkbox" id="revisedRate"/);
+  assert.match(check, /copyProductRate\(button, supabase, requestedCity, \$\('revisedRate'\)\.checked\)/);
+
   assert.match(check, /@keyframes checkCardEnter/);
   assert.match(check, /prefers-reduced-motion/);
   assert.doesNotMatch(read('index.html'), /marketMotion|headingRight/);
@@ -68,25 +70,34 @@ test('rate check copies a WhatsApp-bold title and restored customer motion stays
   assert.match(css, /prefers-reduced-motion/);
 });
 
-test('copied rate includes Bhavik contact after date for Ahmedabad only', async () => {
-  const source=read('admin-rate-check-copy.js').replace(/^import .*\n/gm,'');
-  let city='Ahmedabad';
-  const document={
-    createElement(){return{style:{},setAttribute(){}}},
-    head:{appendChild(){}},addEventListener(){},
-    querySelector(){return{dataset:{c:city}}}
-  };
-  const client={from(){return{select(){return this},eq(){return this},order(){return Promise.resolve({data:[{packing:'15 KG',rate:1500,narration:'Delivery terms'}],error:null})}}}};
-  const context=vm.createContext({document,createClient:()=>client,setTimeout,console});
-  vm.runInContext(source+'\nthis.buildText=buildText;',context);
-  const button={dataset:{copy:'product-id'},closest(){return{querySelector(){return{textContent:'COTTONSEED OIL'}}}}};
-  const date=new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'long',year:'numeric'});
-  const ahd=await context.buildText(button);
-  assert.ok(ahd.includes(`${date}\nCALL 9638377021 BHAVIK\n\n*COTTONSEED OIL*`));
-  city='Rajkot';
-  assert.ok((await context.buildText(button)).includes(`${date}\n\n*COTTONSEED OIL*`));
-  city='Udaan';
-  assert.doesNotMatch(await context.buildText(button),/9638377021/);
+test('WhatsApp message preserves packing prices, blank lines and city-specific contact', async () => {
+  const {formatRateMessage} = await import('../admin-rate-check-copy.js');
+  const rows = [{packing:'15 KG',rate:'2034.00',narration:'Delivery terms'}, {packing:'1 LTR',rate:'125.60'}];
+  const history = [{packing_rates: rows}, {packing_rates:[{packing:'15 KG',rate:2035},{packing:'1 LTR',rate:125.60}]}];
+  for (const city of ['Rajkot','Ahmedabad','Udaan']) {
+    for (const revised of [true,false]) {
+      const text = formatRateMessage({city,name:'*PALM - JANUARY :-*',rows,history,revised,date:'18 December 2026'});
+      const expected = ['JAY SIYARAM','*VISHWAS REFOILS & CONSUMER LIMITED*','18 December 2026'];
+      if(city==='Ahmedabad') expected.push('CALL 9638377021 BHAVIK');
+      if(revised) expected.push('','*Revised Rates*');
+      expected.push('','*PALM - JANUARY :-  🔴 ↓*','','15 KG  2034.00','1 LTR  125.60','','TERMS & CONDITIONS','Delivery terms');
+      assert.equal(text,expected.join('\n'));
+    }
+  }
+});
+
+test('markers compare published prices for the same packing, ignoring order, additions and removals', async () => {
+  const {rateMarker} = await import('../admin-rate-check-copy.js');
+  const row = (packing,rate) => ({packing,rate});
+  const current = [row('TIN',100),row('POUCH',12.34),row('NEW',5)];
+  const hist = (...snapshots) => snapshots.map(packing_rates=>({packing_rates}));
+  assert.equal(rateMarker(current,hist(current,[row('POUCH',12.33),row('TIN',99),row('REMOVED',1200)])),'🟢 ↑');
+  assert.equal(rateMarker(current,hist(current,[row('POUCH',12.35),row('TIN',99)])),'🟢 ↑  🔴 ↓');
+  assert.equal(rateMarker(current,hist([row(' tin ',100.01)])),'🔴 ↓');
+  for(const history of [[],hist(current),hist(current,current),hist([],current),hist(current,[row('NEWER',1)]),
+    hist(current,[row('TIN',null),row('POUCH',0)]),hist(current,[row('TIN',50),row('TIN',10)])]) {
+    assert.equal(rateMarker(current,history),'');
+  }
 });
 
 test('older full backups keep single-city permissions during restore', () => {
